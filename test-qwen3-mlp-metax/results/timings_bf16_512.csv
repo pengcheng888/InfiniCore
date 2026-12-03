@@ -1,0 +1,9 @@
+num_tokens,dtype,warmup,repeat,elapsed_ms
+512,bfloat16,1,1,32.665089
+512,bfloat16,1,2,34.677761
+512,bfloat16,1,3,34.737152
+512,bfloat16,1,4,34.617599
+512,bfloat16,1,5,34.737152
+512,bfloat16,1,6,34.63475
+512,bfloat16,1,7,34.597889
+512,bfloat16,1,8,34.720257
