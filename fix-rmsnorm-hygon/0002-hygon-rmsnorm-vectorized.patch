@@ -1,0 +1,190 @@
+diff --git a/src/infiniop/ops/rms_norm/cuda/kernel.cuh b/src/infiniop/ops/rms_norm/cuda/kernel.cuh
+index 04bfa2a3..173dc568 100644
+--- a/src/infiniop/ops/rms_norm/cuda/kernel.cuh
++++ b/src/infiniop/ops/rms_norm/cuda/kernel.cuh
+@@ -1,6 +1,11 @@
+ #ifndef __RMS_NORM_CUDA_KERNEL_H__
+ #define __RMS_NORM_CUDA_KERNEL_H__
+ 
++template <typename Tdata>
++struct alignas(8) rmsnormVec4 {
++    Tdata value[4];
++};
++
+ template <unsigned int BLOCK_SIZE, typename Tcompute, typename Tdata, typename Tweight>
+ __device__ void rmsnormBlock(
+     Tdata *__restrict__ y,
+@@ -79,4 +84,61 @@ __device__ void rmsnormWarp(
+     }
+ }
+ 
++template <unsigned int ROWS_PER_BLOCK, typename Tcompute, typename Tdata, typename Tweight>
++INFINIOP_CUDA_KERNEL rmsnormVectorizedWarpKernel(
++    Tdata *__restrict__ y,
++    ptrdiff_t stride_y_batch,
++    ptrdiff_t stride_y_nhead,
++    const Tdata *__restrict__ x,
++    ptrdiff_t stride_x_batch,
++    ptrdiff_t stride_x_nhead,
++    const Tweight *__restrict__ w,
++    size_t total_rows,
++    size_t nhead,
++    size_t dim,
++    float epsilon) {
++    constexpr size_t lanes_per_row = 32;
++    constexpr size_t elems_per_lane = 4;
++
++    // On gfx936 a 64-lane wavefront contains two adjacent 32-lane rows.
++    // Each lane owns four contiguous elements, so a dim-128 row uses one
++    // 8-byte load/store per tensor instead of four scalar accesses.
++    const size_t row = blockIdx.x * ROWS_PER_BLOCK + threadIdx.y;
++    if (row >= total_rows || dim != lanes_per_row * elems_per_lane) {
++        return;
++    }
++
++    const size_t batch_idx = row / nhead;
++    const size_t head_idx = row % nhead;
++    auto y_ptr = y + batch_idx * stride_y_batch + head_idx * stride_y_nhead;
++    auto x_ptr = x + batch_idx * stride_x_batch + head_idx * stride_x_nhead;
++
++    const size_t element_offset = threadIdx.x * elems_per_lane;
++    const rmsnormVec4<Tdata> x_vec =
++        *reinterpret_cast<const rmsnormVec4<Tdata> *>(x_ptr + element_offset);
++    const rmsnormVec4<Tweight> w_vec =
++        *reinterpret_cast<const rmsnormVec4<Tweight> *>(w + element_offset);
++
++    Tcompute values[elems_per_lane];
++    Tcompute ss = 0;
++#pragma unroll
++    for (size_t i = 0; i < elems_per_lane; ++i) {
++        values[i] = Tcompute(x_vec.value[i]);
++        ss += values[i] * values[i];
++    }
++
++#pragma unroll
++    for (int offset = lanes_per_row / 2; offset > 0; offset >>= 1) {
++        ss += __shfl_xor_sync(0xffffffff, ss, offset);
++    }
++
++    const Tcompute rms = Tcompute(rsqrtf(ss / Tcompute(dim) + epsilon));
++    rmsnormVec4<Tdata> y_vec;
++#pragma unroll
++    for (size_t i = 0; i < elems_per_lane; ++i) {
++        y_vec.value[i] = Tdata(values[i] * Tcompute(w_vec.value[i]) * rms);
++    }
++    *reinterpret_cast<rmsnormVec4<Tdata> *>(y_ptr + element_offset) = y_vec;
++}
++
+ #endif
+diff --git a/src/infiniop/ops/rms_norm/nvidia/rms_norm_nvidia.cu b/src/infiniop/ops/rms_norm/nvidia/rms_norm_nvidia.cu
+index 0a0b60ed..40fcd15d 100644
+--- a/src/infiniop/ops/rms_norm/nvidia/rms_norm_nvidia.cu
++++ b/src/infiniop/ops/rms_norm/nvidia/rms_norm_nvidia.cu
+@@ -8,6 +8,8 @@
+ 
+ #include "../cuda/kernel.cuh"
+ 
++#include <cstdint>
++
+ template <unsigned int BLOCK_SIZE, typename Tcompute, typename Tdata, typename Tweight>
+ INFINIOP_CUDA_KERNEL rmsnormKernel(
+     Tdata *__restrict__ y,
+@@ -41,6 +43,40 @@ INFINIOP_CUDA_KERNEL rmsnormWarpKernel(
+ 
+ namespace op::rms_norm::nvidia {
+ 
++namespace {
++
++constexpr size_t RMSNORM_VECTOR_ELEMS_PER_LANE = 4;
++constexpr size_t RMSNORM_VECTOR_LANES_PER_ROW = 32;
++
++bool rmsnormVectorizedWarpSupported(
++    infiniDevice_t device_type, size_t dim, int max_threads, int warp_size,
++    infiniDtype_t atype, infiniDtype_t wtype, ptrdiff_t stride_y_batch,
++    ptrdiff_t stride_y_nhead, ptrdiff_t stride_x_batch, ptrdiff_t stride_x_nhead,
++    const void *y, const void *x, const void *w) {
++    if (device_type != INFINI_DEVICE_HYGON || dim != 128 || max_threads < 1024 ||
++        warp_size != 64) {
++        return false;
++    }
++    if (atype != wtype ||
++        (atype != INFINI_DTYPE_F16 && atype != INFINI_DTYPE_BF16)) {
++        return false;
++    }
++    constexpr ptrdiff_t elements_per_vector =
++        static_cast<ptrdiff_t>(RMSNORM_VECTOR_ELEMS_PER_LANE);
++    if (stride_y_batch % elements_per_vector != 0 ||
++        stride_y_nhead % elements_per_vector != 0 ||
++        stride_x_batch % elements_per_vector != 0 ||
++        stride_x_nhead % elements_per_vector != 0) {
++        return false;
++    }
++    constexpr uintptr_t vector_alignment = alignof(rmsnormVec4<half>);
++    return (reinterpret_cast<uintptr_t>(y) % vector_alignment) == 0 &&
++           (reinterpret_cast<uintptr_t>(x) % vector_alignment) == 0 &&
++           (reinterpret_cast<uintptr_t>(w) % vector_alignment) == 0;
++}
++
++} // namespace
++
+ struct Descriptor::Opaque {
+     std::shared_ptr<device::nvidia::Handle::Internal> internal;
+ };
+@@ -161,6 +197,30 @@ infiniStatus_t launchWarpKernel(
+     return INFINI_STATUS_SUCCESS;
+ }
+ 
++template <unsigned int ROWS_PER_BLOCK, typename Tdata>
++infiniStatus_t launchHygonVectorizedWarpKernel(
++    uint32_t batch_size, size_t nhead,
++    void *y, ptrdiff_t stride_y_batch, ptrdiff_t stride_y_nhead,
++    const void *x, ptrdiff_t stride_x_batch, ptrdiff_t stride_x_nhead,
++    const void *w, float epsilon, cudaStream_t cuda_stream) {
++    rmsnormVectorizedWarpKernel<
++        ROWS_PER_BLOCK, float, Tdata, Tdata><<<
++        (batch_size * nhead + ROWS_PER_BLOCK - 1) / ROWS_PER_BLOCK,
++        dim3(RMSNORM_VECTOR_LANES_PER_ROW, ROWS_PER_BLOCK, 1), 0, cuda_stream>>>(
++        reinterpret_cast<Tdata *>(y),
++        stride_y_batch,
++        stride_y_nhead,
++        reinterpret_cast<const Tdata *>(x),
++        stride_x_batch,
++        stride_x_nhead,
++        reinterpret_cast<const Tdata *>(w),
++        static_cast<size_t>(batch_size) * nhead,
++        nhead,
++        RMSNORM_VECTOR_LANES_PER_ROW * RMSNORM_VECTOR_ELEMS_PER_LANE,
++        epsilon);
++    return INFINI_STATUS_SUCCESS;
++}
++
+ infiniStatus_t Descriptor::calculate(
+     void *workspace, size_t workspace_size,
+     void *y, const void *x, const void *w,
+@@ -180,6 +240,26 @@ infiniStatus_t Descriptor::calculate(
+     auto cuda_stream = reinterpret_cast<cudaStream_t>(stream);
+ 
+     const auto max_threads = _opaque->internal->maxThreadsPerBlock();
++    const auto warp_size = _opaque->internal->warpSize();
++
++    if (rmsnormVectorizedWarpSupported(
++            device_type, dim, max_threads, warp_size, _info.atype, _info.wtype,
++            stride_y_batch, stride_y_nhead, stride_x_batch, stride_x_nhead,
++            y, x, w)) {
++        constexpr unsigned int ROWS_PER_BLOCK = 32;
++        if (_info.atype == INFINI_DTYPE_F16) {
++            auto status = launchHygonVectorizedWarpKernel<ROWS_PER_BLOCK, half>(
++                batch_size, nhead, y, stride_y_batch, stride_y_nhead, x,
++                stride_x_batch, stride_x_nhead, w, _info.epsilon, cuda_stream);
++            CHECK_STATUS(status);
++        } else {
++            auto status = launchHygonVectorizedWarpKernel<ROWS_PER_BLOCK, __nv_bfloat16>(
++                batch_size, nhead, y, stride_y_batch, stride_y_nhead, x,
++                stride_x_batch, stride_x_nhead, w, _info.epsilon, cuda_stream);
++            CHECK_STATUS(status);
++        }
++        return INFINI_STATUS_SUCCESS;
++    }
+ 
+     // Pick the smallest power-of-two block that covers one normalized row.
+     // This avoids wasting the device's maximum block size on small rows.

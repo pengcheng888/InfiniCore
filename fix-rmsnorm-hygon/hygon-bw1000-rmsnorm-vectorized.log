@@ -1,0 +1,12 @@
+torch=2.9.0 hip=6.3.26113
+infinicore=/workspace_v0.2.9/InfiniCore/python/infinicore/__init__.py
+gpu=BW gcn=gfx936:sramecc+:xnack- CU=80
+
+q_norm   shape=(4096, 32, 128)        infinicore=0.110307 ms torch=0.452569 ms throughput=152.095 Gelem/s
+k_norm   shape=(4096, 8, 128)         infinicore=0.030884 ms torch=0.118346 ms throughput=135.807 Gelem/s
+dim256   shape=(2048, 32, 256)        infinicore=0.320858 ms torch=0.231783 ms throughput=52.289 Gelem/s
+dim512   shape=(1024, 32, 512)        infinicore=0.329157 ms torch=0.148843 ms throughput=50.970 Gelem/s
+dim1024  shape=(512, 32, 1024)        infinicore=0.386265 ms torch=0.108420 ms throughput=43.434 Gelem/s
+dim2048  shape=(256, 32, 2048)        infinicore=0.255524 ms torch=0.097627 ms throughput=65.658 Gelem/s
+dim4096  shape=(128, 32, 4096)        infinicore=0.170897 ms torch=0.112820 ms throughput=98.172 Gelem/s
+csv=benchmark-results/hygon-bw1000-rmsnorm-vectorized.csv

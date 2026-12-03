@@ -1,29 +1,29 @@
-# RMSNorm dynamic block-size reproduction on Hygon BW1000
+# RMSNorm records on Hygon BW1000
 
-This directory records the Hygon BW1000 verification of the RMSNorm launch
-configuration fix. Hygon uses the CUDA-compatible `rms_norm::nvidia`
-implementation in InfiniCore.
+This directory records the Hygon BW1000 RMSNorm verification and the latest
+vectorized warp-path implementation. Hygon uses the CUDA-compatible
+`rms_norm::nvidia` implementation in InfiniCore.
 
 ## Files
 
 - `0001-hygon-rmsnorm-dynamic-block.patch`
-  Dynamic block-size fix.
+  Historical dynamic block-size fix.
 - `bench_bw1000_rmsnorm.py`
   Standalone RMSNorm benchmark and correctness check.
 - `bench_bw1000_rmsnorm.sh`
   BW1000 environment wrapper.
-- `hygon-bw1000-rmsnorm-before.csv`
-  Fixed-maximum-block baseline.
-- `hygon-bw1000-rmsnorm-after.csv`
-  Dynamic-block result.
 - `2026-11-27-hygon-bw1000-rmsnorm-summary.md`
-  Full analysis and performance report.
-- `hygon-bw1000-rmsnorm-before.log`
-  Raw baseline benchmark output.
-- `hygon-bw1000-rmsnorm-after.log`
-  Raw dynamic-block benchmark output.
-- `hygon-bw1000-rmsnorm-operator-test.log`
-  Raw `test/infiniop/rms_norm.py --hygon` output.
+  Historical dynamic-block analysis; its superseded raw data was removed.
+- `0002-hygon-rmsnorm-vectorized.patch`
+  BW1000 `dim=128` vectorized warp path.
+- `2026-12-03-hygon-bw1000-rmsnorm-vectorized-summary.md`
+  Vectorized-path analysis and performance report.
+- `hygon-bw1000-rmsnorm-scalar-warp.csv/log`
+  Scalar warp fast-path result and raw benchmark output.
+- `hygon-bw1000-rmsnorm-vectorized.csv/log`
+  BW1000 vectorized-path result and raw benchmark output.
+- `hygon-bw1000-rmsnorm-vectorized-operator-test.log`
+  Raw RMSNorm operator test output for the vectorized build.
 
 ## Usage
 
@@ -31,7 +31,7 @@ implementation in InfiniCore.
 cd /workspace_v0.2.9/InfiniCore
 bash fix-rmsnorm-hygon/bench_bw1000_rmsnorm.sh \
   --warmup 20 --iterations 100 \
-  --output fix-rmsnorm-hygon/hygon-bw1000-rmsnorm-after.csv
+  --output fix-rmsnorm-hygon/hygon-bw1000-rmsnorm-vectorized.csv
 ```
 
 Run the InfiniCore RMSNorm operator test:
@@ -42,5 +42,5 @@ export LD_LIBRARY_PATH="$HOME/.infini/lib:$PWD/python/infinicore/lib:$LD_LIBRARY
 python3 test/infiniop/rms_norm.py --hygon
 ```
 
-The benchmark loads libraries from `$HOME/.infini/lib` first so that before and
-after runs use the library version installed by `xmake install`.
+The benchmark loads libraries from `$HOME/.infini/lib` first so that benchmark
+runs use the library version installed by `xmake install`.

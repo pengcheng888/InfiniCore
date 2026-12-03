@@ -32,3 +32,4 @@ cache/
 *.gz
 *.zip
 *.tar
+benchmark-results/

@@ -1,0 +1,129 @@
+Testing RMS_Norm on Hygon with y_shape:(1, 4) x_shape:(1, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(1, 4) x_shape:(1, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(1, 4) x_shape:(1, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(1, 4) x_shape:(1, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(1, 4) x_shape:(1, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(1, 4) x_shape:(1, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(1, 4) x_shape:(1, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(1, 4) x_shape:(1, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(2, 4) x_shape:(2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(2, 4) x_shape:(2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(2, 4) x_shape:(2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(2, 4) x_shape:(2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(2, 4) x_shape:(2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(2, 4) x_shape:(2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(2, 4) x_shape:(2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(2, 4) x_shape:(2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:(12, 8, 1) x_stride:(12, 8, 1) w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:(12, 8, 1) x_stride:(12, 8, 1) w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:(12, 8, 1) x_stride:(12, 8, 1) w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:(12, 8, 1) x_stride:(12, 8, 1) w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:(12, 8, 1) x_stride:(12, 8, 1) w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:(12, 8, 1) x_stride:(12, 8, 1) w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:(12, 8, 1) x_stride:(12, 8, 1) w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(2, 2, 4) x_shape:(2, 2, 4) w_shape:(4,) y_stride:(12, 8, 1) x_stride:(12, 8, 1) w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(16, 128) x_shape:(16, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(16, 128) x_shape:(16, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(16, 128) x_shape:(16, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(16, 128) x_shape:(16, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(16, 128) x_shape:(16, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(16, 128) x_shape:(16, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(16, 128) x_shape:(16, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(16, 128) x_shape:(16, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 128) x_shape:(4, 4, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 128) x_shape:(4, 4, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 128) x_shape:(4, 4, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 128) x_shape:(4, 4, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 128) x_shape:(4, 4, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 128) x_shape:(4, 4, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 128) x_shape:(4, 4, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 128) x_shape:(4, 4, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4096, 32, 128) x_shape:(4096, 32, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4096, 32, 128) x_shape:(4096, 32, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4096, 32, 128) x_shape:(4096, 32, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4096, 32, 128) x_shape:(4096, 32, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4096, 32, 128) x_shape:(4096, 32, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4096, 32, 128) x_shape:(4096, 32, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4096, 32, 128) x_shape:(4096, 32, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4096, 32, 128) x_shape:(4096, 32, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4096, 8, 128) x_shape:(4096, 8, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4096, 8, 128) x_shape:(4096, 8, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4096, 8, 128) x_shape:(4096, 8, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4096, 8, 128) x_shape:(4096, 8, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4096, 8, 128) x_shape:(4096, 8, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4096, 8, 128) x_shape:(4096, 8, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4096, 8, 128) x_shape:(4096, 8, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4096, 8, 128) x_shape:(4096, 8, 128) w_shape:(128,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:(4096, 1) x_stride:(4096, 1) w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:(4096, 1) x_stride:(4096, 1) w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:(4096, 1) x_stride:(4096, 1) w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:(4096, 1) x_stride:(4096, 1) w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:(4096, 1) x_stride:(4096, 1) w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:(4096, 1) x_stride:(4096, 1) w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:(4096, 1) x_stride:(4096, 1) w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(16, 2048) x_shape:(16, 2048) w_shape:(2048,) y_stride:(4096, 1) x_stride:(4096, 1) w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(2048, 8192, 1) x_stride:(2048, 8192, 1) w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(2048, 8192, 1) x_stride:(2048, 8192, 1) w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(2048, 8192, 1) x_stride:(2048, 8192, 1) w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(2048, 8192, 1) x_stride:(2048, 8192, 1) w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(2048, 8192, 1) x_stride:(2048, 8192, 1) w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(2048, 8192, 1) x_stride:(2048, 8192, 1) w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(2048, 8192, 1) x_stride:(2048, 8192, 1) w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(2048, 8192, 1) x_stride:(2048, 8192, 1) w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(16384, 4096, 1) x_stride:(16384, 4096, 1) w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(16384, 4096, 1) x_stride:(16384, 4096, 1) w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(16384, 4096, 1) x_stride:(16384, 4096, 1) w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(16384, 4096, 1) x_stride:(16384, 4096, 1) w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(16384, 4096, 1) x_stride:(16384, 4096, 1) w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(16384, 4096, 1) x_stride:(16384, 4096, 1) w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(16384, 4096, 1) x_stride:(16384, 4096, 1) w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(4, 4, 2048) x_shape:(4, 4, 2048) w_shape:(2048,) y_stride:(16384, 4096, 1) x_stride:(16384, 4096, 1) w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(15, 3584) x_shape:(15, 3584) w_shape:(3584,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(15, 8192) x_shape:(15, 8192) w_shape:(8192,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(15, 8192) x_shape:(15, 8192) w_shape:(8192,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(15, 8192) x_shape:(15, 8192) w_shape:(8192,) y_stride:None x_stride:None w_dtype:F32 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(15, 8192) x_shape:(15, 8192) w_shape:(8192,) y_stride:None x_stride:None w_dtype:F32 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(15, 8192) x_shape:(15, 8192) w_shape:(8192,) y_stride:None x_stride:None w_dtype:F16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(15, 8192) x_shape:(15, 8192) w_shape:(8192,) y_stride:None x_stride:None w_dtype:F16 dtype:BF16
+Testing RMS_Norm on Hygon with y_shape:(15, 8192) x_shape:(15, 8192) w_shape:(8192,) y_stride:None x_stride:None w_dtype:BF16 dtype:F16
+Testing RMS_Norm on Hygon with y_shape:(15, 8192) x_shape:(15, 8192) w_shape:(8192,) y_stride:None x_stride:None w_dtype:BF16 dtype:BF16
+[92mTest passed![0m

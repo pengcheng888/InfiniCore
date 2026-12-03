@@ -91,16 +91,11 @@ python3 test/infiniop/rms_norm.py --hygon
 Test passed!
 ```
 
-## 6. 原始记录
+## 6. 原始记录状态
 
-完整 benchmark 输出保存在：
-
-- `hygon-bw1000-rmsnorm-before.log`
-- `hygon-bw1000-rmsnorm-after.log`
-
-InfiniCore 算子测试完整输出保存在：
-
-- `hygon-bw1000-rmsnorm-operator-test.log`
+2026-12-03 更新 vectorized warp path 记录时，本阶段已被取代的 benchmark 与测试
+raw 数据已清理。本报告保留动态 block 优化的关键数值和结论；当前 vectorized 实现
+与测试数据见 `2026-12-03-hygon-bw1000-rmsnorm-vectorized-summary.md`。
 
 ## 7. 结论
 
