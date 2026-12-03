@@ -37,4 +37,46 @@ __device__ void rmsnormBlock(
     }
 }
 
+template <unsigned int WARPS_PER_BLOCK, typename Tcompute, typename Tdata, typename Tweight>
+__device__ void rmsnormWarp(
+    Tdata *__restrict__ y,
+    ptrdiff_t stride_y_batch,
+    ptrdiff_t stride_y_nhead,
+    const Tdata *__restrict__ x,
+    ptrdiff_t stride_x_batch,
+    ptrdiff_t stride_x_nhead,
+    const Tweight *__restrict__ w,
+    size_t total_rows,
+    size_t nhead,
+    size_t dim,
+    float epsilon) {
+    // One warp handles one normalized row.
+    const size_t row = blockIdx.x * WARPS_PER_BLOCK + threadIdx.y;
+    if (row >= total_rows) {
+        return;
+    }
+
+    const size_t batch_idx = row / nhead;
+    const size_t head_idx = row % nhead;
+    auto y_ptr = y + batch_idx * stride_y_batch + head_idx * stride_y_nhead;
+    auto x_ptr = x + batch_idx * stride_x_batch + head_idx * stride_x_nhead;
+    auto w_ptr = w;
+
+    Tcompute ss = 0;
+    for (size_t i = threadIdx.x; i < dim; i += 32) {
+        const Tcompute value = Tcompute(x_ptr[i]);
+        ss += value * value;
+    }
+
+    #pragma unroll
+    for (int offset = 16; offset > 0; offset >>= 1) {
+        ss += __shfl_xor_sync(0xffffffff, ss, offset);
+    }
+
+    const Tcompute rms = Tcompute(rsqrtf(ss / Tcompute(dim) + epsilon));
+    for (size_t i = threadIdx.x; i < dim; i += 32) {
+        y_ptr[i] = Tdata(Tcompute(x_ptr[i]) * Tcompute(w_ptr[i]) * rms);
+    }
+}
+
 #endif

@@ -5,7 +5,7 @@ This directory reproduces the Moore S5000 RMSNorm benchmark.
 ## Files
 
 - `0001-rmsnorm-dynamic-block.patch`
-  - Dynamic block-size fix for Moore RMSNorm
+  - Dynamic block-size and warp fast path fix for Moore RMSNorm
 - `bench-qwen3-rmsnorm.sh`
   - Qwen3 q_norm/k_norm RMSNorm benchmark
 - `2026-11-26-moore-s5000-rmsnorm-summary.md`

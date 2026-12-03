@@ -1,62 +1,147 @@
-diff --git a/src/infiniop/devices/moore/moore_kernel_common.h b/src/infiniop/devices/moore/moore_kernel_common.h
-index e121fdd..c662576 100644
---- a/src/infiniop/devices/moore/moore_kernel_common.h
-+++ b/src/infiniop/devices/moore/moore_kernel_common.h
-@@ -12,6 +12,9 @@
- #define MOORE_BLOCK_SIZE_2048 2048
- #define MOORE_BLOCK_SIZE_1024 1024
- #define MOORE_BLOCK_SIZE_512 512
-+#define MOORE_BLOCK_SIZE_256 256
-+#define MOORE_BLOCK_SIZE_128 128
-+#define MOORE_BLOCK_SIZE_64 64
+diff --git a/src/infiniop/ops/rms_norm/cuda/kernel.cuh b/src/infiniop/ops/rms_norm/cuda/kernel.cuh
+index 2fdc36f..04bfa2a 100644
+--- a/src/infiniop/ops/rms_norm/cuda/kernel.cuh
++++ b/src/infiniop/ops/rms_norm/cuda/kernel.cuh
+@@ -37,4 +37,46 @@ __device__ void rmsnormBlock(
+     }
+ }
  
- #define CHECK_MOORE(API) CHECK_INTERNAL(API, musaSuccess)
- 
++template <unsigned int WARPS_PER_BLOCK, typename Tcompute, typename Tdata, typename Tweight>
++__device__ void rmsnormWarp(
++    Tdata *__restrict__ y,
++    ptrdiff_t stride_y_batch,
++    ptrdiff_t stride_y_nhead,
++    const Tdata *__restrict__ x,
++    ptrdiff_t stride_x_batch,
++    ptrdiff_t stride_x_nhead,
++    const Tweight *__restrict__ w,
++    size_t total_rows,
++    size_t nhead,
++    size_t dim,
++    float epsilon) {
++    // One warp handles one normalized row.
++    const size_t row = blockIdx.x * WARPS_PER_BLOCK + threadIdx.y;
++    if (row >= total_rows) {
++        return;
++    }
++
++    const size_t batch_idx = row / nhead;
++    const size_t head_idx = row % nhead;
++    auto y_ptr = y + batch_idx * stride_y_batch + head_idx * stride_y_nhead;
++    auto x_ptr = x + batch_idx * stride_x_batch + head_idx * stride_x_nhead;
++    auto w_ptr = w;
++
++    Tcompute ss = 0;
++    for (size_t i = threadIdx.x; i < dim; i += 32) {
++        const Tcompute value = Tcompute(x_ptr[i]);
++        ss += value * value;
++    }
++
++    #pragma unroll
++    for (int offset = 16; offset > 0; offset >>= 1) {
++        ss += __shfl_xor_sync(0xffffffff, ss, offset);
++    }
++
++    const Tcompute rms = Tcompute(rsqrtf(ss / Tcompute(dim) + epsilon));
++    for (size_t i = threadIdx.x; i < dim; i += 32) {
++        y_ptr[i] = Tdata(Tcompute(x_ptr[i]) * Tcompute(w_ptr[i]) * rms);
++    }
++}
++
+ #endif
 diff --git a/src/infiniop/ops/rms_norm/moore/rms_norm_moore.mu b/src/infiniop/ops/rms_norm/moore/rms_norm_moore.mu
-index cf4a3be..9976808 100644
+index 1a853bb..91fb241 100644
 --- a/src/infiniop/ops/rms_norm/moore/rms_norm_moore.mu
 +++ b/src/infiniop/ops/rms_norm/moore/rms_norm_moore.mu
-@@ -116,13 +116,39 @@ infiniStatus_t Descriptor::calculate(
-     size_t nhead = _info.shape.size() > 2 ? _info.shape[1] : 1;
-     auto musa_stream = reinterpret_cast<musaStream_t>(stream);
+@@ -23,6 +23,22 @@ INFINIOP_MOORE_KERNEL rmsnormKernel(
+     rmsnormBlock<BLOCK_SIZE, Tcompute>(y, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, nhead, dim, epsilon);
+ }
  
-+    const auto max_threads = _opaque->internal->maxThreadsPerBlock();
++template <unsigned int WARPS_PER_BLOCK, typename Tcompute, typename Tdata, typename Tweight>
++INFINIOP_MOORE_KERNEL rmsnormWarpKernel(
++    Tdata *__restrict__ y,
++    ptrdiff_t stride_y_batch,
++    ptrdiff_t stride_y_nhead,
++    const Tdata *__restrict__ x,
++    ptrdiff_t stride_x_batch,
++    ptrdiff_t stride_x_nhead,
++    const Tweight *__restrict__ w,
++    size_t total_rows,
++    size_t nhead,
++    size_t dim,
++    float epsilon) {
++    rmsnormWarp<WARPS_PER_BLOCK, Tcompute>(y, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, total_rows, nhead, dim, epsilon);
++}
 +
-+    // Pick the smallest power-of-two block that covers one normalized row.
-+    // This avoids wasting 1024 threads on small rows such as head_dim=128.
-     // launch kernel with different block sizes
--    if (_opaque->internal->maxThreadsPerBlock() == MOORE_BLOCK_SIZE_1024) {
--        CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_1024>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
--    } else if (_opaque->internal->maxThreadsPerBlock() == MOORE_BLOCK_SIZE_512) {
-+    if (dim <= MOORE_BLOCK_SIZE_64 && max_threads >= MOORE_BLOCK_SIZE_64) {
-+        CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_64>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
-+    } else if (dim <= MOORE_BLOCK_SIZE_128 && max_threads >= MOORE_BLOCK_SIZE_128) {
-+        CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_128>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
-+    } else if (dim <= MOORE_BLOCK_SIZE_256 && max_threads >= MOORE_BLOCK_SIZE_256) {
-+        CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_256>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
-+    } else if (dim <= MOORE_BLOCK_SIZE_512 && max_threads >= MOORE_BLOCK_SIZE_512) {
-         CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_512>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
--    } else if (_opaque->internal->maxThreadsPerBlock() == MOORE_BLOCK_SIZE_2048) {
-+    } else if (dim <= MOORE_BLOCK_SIZE_1024 && max_threads >= MOORE_BLOCK_SIZE_1024) {
-+        CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_1024>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
-+    } else if (dim <= MOORE_BLOCK_SIZE_2048 && max_threads >= MOORE_BLOCK_SIZE_2048) {
-         CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_2048>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
-+    } else if (dim <= MOORE_BLOCK_SIZE_4096 && max_threads >= MOORE_BLOCK_SIZE_4096) {
-+        CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_4096>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
-+    } else if (max_threads >= MOORE_BLOCK_SIZE_4096) {
-+        CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_4096>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
-+    } else if (max_threads >= MOORE_BLOCK_SIZE_2048) {
-+        CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_2048>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
-+    } else if (max_threads >= MOORE_BLOCK_SIZE_1024) {
-+        CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_1024>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
-+    } else if (max_threads >= MOORE_BLOCK_SIZE_512) {
-+        CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_512>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
-+    } else if (max_threads >= MOORE_BLOCK_SIZE_256) {
-+        CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_256>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
-+    } else if (max_threads >= MOORE_BLOCK_SIZE_128) {
-+        CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_128>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
-+    } else if (max_threads >= MOORE_BLOCK_SIZE_64) {
-+        CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_64>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
-     } else {
-         return INFINI_STATUS_DEVICE_ARCHITECTURE_NOT_SUPPORTED;
-     }
+ namespace op::rms_norm::moore {
+ 
+ struct Descriptor::Opaque {
+@@ -98,6 +114,53 @@ infiniStatus_t launchKernel(
+     return INFINI_STATUS_SUCCESS;
+ }
+ 
++template <unsigned int WARPS_PER_BLOCK>
++infiniStatus_t launchWarpKernel(
++    uint32_t batch_size, size_t nhead, size_t dim,
++    void *y, infiniDtype_t atype, ptrdiff_t stride_y_batch, ptrdiff_t stride_y_nhead,
++    const void *x, ptrdiff_t stride_x_batch, ptrdiff_t stride_x_nhead,
++    const void *w, infiniDtype_t wtype,
++    float epsilon,
++    musaStream_t musa_stream) {
++
++#define LAUNCH_WARP_KERNEL(Tdata, Tweight, Tcompute)                                               \
++    rmsnormWarpKernel<WARPS_PER_BLOCK, Tcompute, Tdata, Tweight><<<                                \
++        (batch_size * nhead + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK,                              \
++        dim3(32, WARPS_PER_BLOCK, 1), 0, musa_stream>>>(                                            \
++        reinterpret_cast<Tdata *>(y),                                                              \
++        stride_y_batch,                                                                            \
++        stride_y_nhead,                                                                            \
++        reinterpret_cast<const Tdata *>(x),                                                        \
++        stride_x_batch,                                                                            \
++        stride_x_nhead,                                                                            \
++        reinterpret_cast<const Tweight *>(w),                                                      \
++        static_cast<size_t>(batch_size) * nhead,                                                   \
++        nhead,                                                                                     \
++        dim,                                                                                       \
++        epsilon)
++
++    if (atype == INFINI_DTYPE_F16 && wtype == INFINI_DTYPE_F16) {
++        LAUNCH_WARP_KERNEL(half, half, float);
++    } else if (atype == INFINI_DTYPE_F16 && wtype == INFINI_DTYPE_BF16) {
++        LAUNCH_WARP_KERNEL(half, __mt_bfloat16, float);
++    } else if (atype == INFINI_DTYPE_F16 && wtype == INFINI_DTYPE_F32) {
++        LAUNCH_WARP_KERNEL(half, float, float);
++    } else if (atype == INFINI_DTYPE_BF16 && wtype == INFINI_DTYPE_BF16) {
++        LAUNCH_WARP_KERNEL(__mt_bfloat16, __mt_bfloat16, float);
++    } else if (atype == INFINI_DTYPE_BF16 && wtype == INFINI_DTYPE_F16) {
++        LAUNCH_WARP_KERNEL(__mt_bfloat16, half, float);
++    } else if (atype == INFINI_DTYPE_BF16 && wtype == INFINI_DTYPE_F32) {
++        LAUNCH_WARP_KERNEL(__mt_bfloat16, float, float);
++    } else if (atype == INFINI_DTYPE_F32 && wtype == INFINI_DTYPE_F32) {
++        LAUNCH_WARP_KERNEL(float, float, float);
++    } else {
++        return INFINI_STATUS_BAD_TENSOR_DTYPE;
++    }
++
++#undef LAUNCH_WARP_KERNEL
++    return INFINI_STATUS_SUCCESS;
++}
++
+ infiniStatus_t Descriptor::calculate(
+     void *workspace, size_t workspace_size,
+     void *y, const void *x, const void *w,
+@@ -120,7 +183,13 @@ infiniStatus_t Descriptor::calculate(
+ 
+     // Pick the smallest power-of-two block that covers one normalized row.
+     // This avoids wasting 1024 threads on small rows such as head_dim=128.
+-    if (dim <= MOORE_BLOCK_SIZE_64 && max_threads >= MOORE_BLOCK_SIZE_64) {
++    if (dim <= MOORE_BLOCK_SIZE_128 && max_threads >= MOORE_BLOCK_SIZE_1024) {
++        constexpr unsigned int WARPS_PER_BLOCK = 32;
++        CHECK_STATUS(launchWarpKernel<WARPS_PER_BLOCK>(
++            batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead,
++            x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon,
++            musa_stream));
++    } else if (dim <= MOORE_BLOCK_SIZE_64 && max_threads >= MOORE_BLOCK_SIZE_64) {
+         CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_64>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));
+     } else if (dim <= MOORE_BLOCK_SIZE_128 && max_threads >= MOORE_BLOCK_SIZE_128) {
+         CHECK_STATUS(launchKernel<MOORE_BLOCK_SIZE_128>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, musa_stream));

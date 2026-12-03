@@ -137,6 +137,31 @@ block_size = min(maxThreadsPerBlock, next_pow2(dim))
 /workspace/InfiniCore/fix-rmsnorm/0001-rmsnorm-dynamic-block.patch
 ```
 
+### 4.1 `dim <= 128` warp fast path
+
+在动态 block size 的基础上，进一步新增了 warp-level fast path：
+
+```text
+dim <= 128
+```
+
+该路径的特点：
+
+- 一个 warp 处理一行
+- 一个 block 包含 32 个 warp
+- 使用 `__shfl_xor_sync` 做 warp reduce
+- 不再使用 `cub::BlockReduce`
+- 不再使用 shared memory
+
+对于 Qwen3 的 `head_dim=128`：
+
+```text
+32 threads / warp
+4 elements / thread
+```
+
+这进一步减少了 block 数量和调度开销。
+
 ## 5. 单测结果
 
 ### 5.1 Qwen3 q_norm
@@ -153,6 +178,13 @@ Shape：
 |---|---:|---:|---:|
 | 修复前 | 7.980 ms | 2.10 Gelem/s | 182.68x |
 | 修复后 | 1.108 ms | 15.14 Gelem/s | 25.31x |
+
+warp fast path 后：
+
+| 版本 | 耗时 | 吞吐 | 相对 PyTorch |
+|---|---:|---:|---:|
+| 动态 block | 1.108 ms | 15.14 Gelem/s | 25.31x |
+| warp fast path | 0.310 ms | 54.06 Gelem/s | 7.11x |
 
 性能提升：
 
@@ -174,6 +206,13 @@ Shape：
 |---|---:|---:|
 | 修复前 | 2.0006 ms | 约 83x |
 | 修复后 | 0.2802 ms | 15.31x |
+
+warp fast path 后：
+
+| 版本 | 耗时 | 相对 PyTorch |
+|---|---:|---:|
+| 动态 block | 0.2802 ms | 15.31x |
+| warp fast path | 0.0833 ms | 4.30x |
 
 性能提升：
 
@@ -222,6 +261,12 @@ output=4
 | RMSNorm 禁用 | 312.40 ms | 13111.59 tok/s |
 | RMSNorm 启用，原 kernel | 689.48 ms | 5940.73 tok/s |
 | RMSNorm 启用，动态 block | 368.48 ms | 11115.80 tok/s |
+
+warp fast path 后：
+
+| 配置 | Prefill TTFT | Prefill 吞吐 |
+|---|---:|---:|
+| RMSNorm 启用，warp fast path | 326.72 ms | 12536.78 tok/s |
 
 RMSNorm 带来的额外开销：
 
