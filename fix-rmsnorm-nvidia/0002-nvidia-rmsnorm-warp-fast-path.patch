@@ -1,0 +1,96 @@
+diff --git a/src/infiniop/ops/rms_norm/nvidia/rms_norm_nvidia.cu b/src/infiniop/ops/rms_norm/nvidia/rms_norm_nvidia.cu
+index edbe2e3e..0a0b60ed 100644
+--- a/src/infiniop/ops/rms_norm/nvidia/rms_norm_nvidia.cu
++++ b/src/infiniop/ops/rms_norm/nvidia/rms_norm_nvidia.cu
+@@ -23,6 +23,22 @@ INFINIOP_CUDA_KERNEL rmsnormKernel(
+     rmsnormBlock<BLOCK_SIZE, Tcompute>(y, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, nhead, dim, epsilon);
+ }
+ 
++template <unsigned int WARPS_PER_BLOCK, typename Tcompute, typename Tdata, typename Tweight>
++INFINIOP_CUDA_KERNEL rmsnormWarpKernel(
++    Tdata *__restrict__ y,
++    ptrdiff_t stride_y_batch,
++    ptrdiff_t stride_y_nhead,
++    const Tdata *__restrict__ x,
++    ptrdiff_t stride_x_batch,
++    ptrdiff_t stride_x_nhead,
++    const Tweight *__restrict__ w,
++    size_t total_rows,
++    size_t nhead,
++    size_t dim,
++    float epsilon) {
++    rmsnormWarp<WARPS_PER_BLOCK, Tcompute>(y, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, total_rows, nhead, dim, epsilon);
++}
++
+ namespace op::rms_norm::nvidia {
+ 
+ struct Descriptor::Opaque {
+@@ -98,6 +114,53 @@ infiniStatus_t launchKernel(
+     return INFINI_STATUS_SUCCESS;
+ }
+ 
++template <unsigned int WARPS_PER_BLOCK>
++infiniStatus_t launchWarpKernel(
++    uint32_t batch_size, size_t nhead, size_t dim,
++    void *y, infiniDtype_t atype, ptrdiff_t stride_y_batch, ptrdiff_t stride_y_nhead,
++    const void *x, ptrdiff_t stride_x_batch, ptrdiff_t stride_x_nhead,
++    const void *w, infiniDtype_t wtype,
++    float epsilon,
++    cudaStream_t cuda_stream) {
++
++#define LAUNCH_WARP_KERNEL(Tdata, Tweight, Tcompute)                                                 \
++    rmsnormWarpKernel<WARPS_PER_BLOCK, Tcompute, Tdata, Tweight><<<                                  \
++        (batch_size * nhead + WARPS_PER_BLOCK - 1) / WARPS_PER_BLOCK,                                \
++        dim3(32, WARPS_PER_BLOCK, 1), 0, cuda_stream>>>(                                             \
++        reinterpret_cast<Tdata *>(y),                                                                \
++        stride_y_batch,                                                                             \
++        stride_y_nhead,                                                                             \
++        reinterpret_cast<const Tdata *>(x),                                                         \
++        stride_x_batch,                                                                             \
++        stride_x_nhead,                                                                             \
++        reinterpret_cast<const Tweight *>(w),                                                       \
++        static_cast<size_t>(batch_size) * nhead,                                                    \
++        nhead,                                                                                      \
++        dim,                                                                                        \
++        epsilon)
++
++    if (atype == INFINI_DTYPE_F16 && wtype == INFINI_DTYPE_F16) {
++        LAUNCH_WARP_KERNEL(half, half, float);
++    } else if (atype == INFINI_DTYPE_F16 && wtype == INFINI_DTYPE_BF16) {
++        LAUNCH_WARP_KERNEL(half, __nv_bfloat16, float);
++    } else if (atype == INFINI_DTYPE_F16 && wtype == INFINI_DTYPE_F32) {
++        LAUNCH_WARP_KERNEL(half, float, float);
++    } else if (atype == INFINI_DTYPE_BF16 && wtype == INFINI_DTYPE_BF16) {
++        LAUNCH_WARP_KERNEL(__nv_bfloat16, __nv_bfloat16, float);
++    } else if (atype == INFINI_DTYPE_BF16 && wtype == INFINI_DTYPE_F16) {
++        LAUNCH_WARP_KERNEL(__nv_bfloat16, half, float);
++    } else if (atype == INFINI_DTYPE_BF16 && wtype == INFINI_DTYPE_F32) {
++        LAUNCH_WARP_KERNEL(__nv_bfloat16, float, float);
++    } else if (atype == INFINI_DTYPE_F32 && wtype == INFINI_DTYPE_F32) {
++        LAUNCH_WARP_KERNEL(float, float, float);
++    } else {
++        return INFINI_STATUS_BAD_TENSOR_DTYPE;
++    }
++
++#undef LAUNCH_WARP_KERNEL
++    return INFINI_STATUS_SUCCESS;
++}
++
+ infiniStatus_t Descriptor::calculate(
+     void *workspace, size_t workspace_size,
+     void *y, const void *x, const void *w,
+@@ -120,7 +183,13 @@ infiniStatus_t Descriptor::calculate(
+ 
+     // Pick the smallest power-of-two block that covers one normalized row.
+     // This avoids wasting the device's maximum block size on small rows.
+-    if (dim <= CUDA_BLOCK_SIZE_64 && max_threads >= CUDA_BLOCK_SIZE_64) {
++    if (dim <= CUDA_BLOCK_SIZE_128 && max_threads >= CUDA_BLOCK_SIZE_1024) {
++        constexpr unsigned int WARPS_PER_BLOCK = 32;
++        CHECK_STATUS(launchWarpKernel<WARPS_PER_BLOCK>(
++            batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead,
++            x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon,
++            cuda_stream));
++    } else if (dim <= CUDA_BLOCK_SIZE_64 && max_threads >= CUDA_BLOCK_SIZE_64) {
+         CHECK_STATUS(launchKernel<CUDA_BLOCK_SIZE_64>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, cuda_stream));
+     } else if (dim <= CUDA_BLOCK_SIZE_128 && max_threads >= CUDA_BLOCK_SIZE_128) {
+         CHECK_STATUS(launchKernel<CUDA_BLOCK_SIZE_128>(batch_size, nhead, dim, y, _info.atype, stride_y_batch, stride_y_nhead, x, stride_x_batch, stride_x_nhead, w, _info.wtype, _info.epsilon, cuda_stream));
