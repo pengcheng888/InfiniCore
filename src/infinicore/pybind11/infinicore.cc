@@ -9,6 +9,7 @@
 #include "graph.hpp"
 #include "io.hpp"
 #include "ops.hpp"
+#include "testing.hpp"
 #include "tensor.hpp"
 
 #ifdef ENABLE_MUTUAL_AWARENESS
@@ -23,6 +24,7 @@ PYBIND11_MODULE(_infinicore, m) {
     device_event::bind(m);
     dtype::bind(m);
     ops::bind(m);
+    testing::bind(m);
     tensor::bind(m);
     io::bind(m);
     graph::bind(m);
