@@ -1,0 +1,8 @@
+date,platform,operator,case,shape,dtype,warmup,iterations,repeats,timing_method,baseline_ms,fast_path_ms,speedup
+2026-12-03,MetaX C550,RMSNorm,q_norm,"(4096, 32, 128)",BF16,20,100,3,CUDA-event-mean,0.355500,0.120202,2.957
+2026-12-03,MetaX C550,RMSNorm,k_norm,"(4096, 8, 128)",BF16,20,100,3,CUDA-event-mean,0.092442,0.034028,2.717
+2026-12-03,MetaX C550,RMSNorm,dim32,"(4096, 32, 32)",BF16,20,100,3,CUDA-event-mean,0.177612,0.086445,2.055
+2026-12-03,MetaX C550,RMSNorm,dim64,"(4096, 32, 64)",BF16,20,100,3,CUDA-event-mean,0.177852,0.120824,1.472
+2026-12-03,MetaX C550,RMSNorm,dim96,"(4096, 32, 96)",BF16,20,100,3,CUDA-event-mean,0.355389,0.177774,1.999
+2026-12-03,MetaX C550,RMSNorm,dim128,"(4096, 32, 128)",BF16,20,100,3,CUDA-event-mean,0.356011,0.120242,2.961
+2026-12-03,MetaX C550,RMSNorm,dim256,"(2048, 32, 256)",BF16,20,100,3,CUDA-event-mean,0.359423,0.359431,1.000
