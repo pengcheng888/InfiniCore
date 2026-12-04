@@ -1,0 +1,9 @@
+num_tokens,dtype,warmup,repeat,elapsed_ms
+1024,bfloat16,1,1,39.888199
+1024,bfloat16,1,2,40.909279
+1024,bfloat16,1,3,41.76424
+1024,bfloat16,1,4,42.335758
+1024,bfloat16,1,5,42.339481
+1024,bfloat16,1,6,42.6222
+1024,bfloat16,1,7,42.383839
+1024,bfloat16,1,8,42.286797

@@ -139,18 +139,23 @@ def check_output(output, reference, dtype_name):
     return max_abs_error, max_relative_error
 
 
-def benchmark(call, warmup, repeats):
+def accelerator_api(device):
+    return torch.musa if device.type == "musa" else torch.cuda
+
+
+def benchmark(call, warmup, repeats, device):
+    accelerator = accelerator_api(device)
     for _ in range(warmup):
         call()
-    torch.cuda.synchronize()
+    accelerator.synchronize()
 
-    starts = [torch.cuda.Event(enable_timing=True) for _ in range(repeats)]
-    ends = [torch.cuda.Event(enable_timing=True) for _ in range(repeats)]
+    starts = [accelerator.Event(enable_timing=True) for _ in range(repeats)]
+    ends = [accelerator.Event(enable_timing=True) for _ in range(repeats)]
     for index in range(repeats):
         starts[index].record()
         call()
         ends[index].record()
-    torch.cuda.synchronize()
+    accelerator.synchronize()
     return [starts[i].elapsed_time(ends[i]) for i in range(repeats)]
 
 
@@ -195,10 +200,14 @@ def main():
 
     dtype = torch.bfloat16 if args.dtype == "bfloat16" else torch.float32
     device = torch.device(args.device)
-    if device.type != "cuda":
-        raise ValueError("this test currently requires a CUDA-compatible device")
+    if device.type not in ("cuda", "musa"):
+        raise ValueError("this test currently requires a CUDA or MUSA device")
     if device.index not in (None, 0):
-        raise ValueError("use cuda:0 and CUDA_VISIBLE_DEVICES to select a physical GPU")
+        raise ValueError(
+            "use cuda:0/musa:0 and visible devices to select a physical GPU"
+        )
+    if device.type == "musa":
+        import torch_musa  # noqa: F401  # registers the MUSA backend
 
     case = make_case(args.num_tokens, dtype, args.seed, device)
 
@@ -221,7 +230,7 @@ def main():
         )
 
     call()
-    torch.cuda.synchronize()
+    accelerator_api(device).synchronize()
     reference = reference_forward(
         case["hidden"], case["gate_up_weight"], case["down_weight"]
     )
@@ -241,10 +250,10 @@ def main():
     print(json.dumps(result, sort_keys=True))
 
     del reference
-    torch.cuda.empty_cache()
+    accelerator_api(device).empty_cache()
 
     if args.bench:
-        timings = benchmark(call, args.warmup, args.repeats)
+        timings = benchmark(call, args.warmup, args.repeats, device)
         if args.timings_csv:
             write_timings_csv(
                 args.timings_csv,
