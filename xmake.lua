@@ -856,6 +856,12 @@ target("infinicore_cpp_api")
     if has_config("moore-gpu") and has_config("aten") and has_config("flash-attn") then
         add_defines("ENABLE_MOORE_MATE_FLASH_ATTN")
         add_packages("pybind11")
+        add_includedirs("/usr/local/lib/python3.10/dist-packages/tvm_ffi/include")
+        add_linkdirs("/usr/local/lib/python3.10/dist-packages/tvm_ffi/lib")
+        add_links("tvm_ffi")
+        add_syslinks("dl")
+        add_cxxflags("-include /usr/local/lib/python3.10/dist-packages/tvm_ffi/include/dlpack/dlpack.h")
+        add_ldflags("-Wl,-rpath,/usr/local/lib/python3.10/dist-packages/tvm_ffi/lib", {force = true})
     end
 
     before_build(function (target)

@@ -1,5 +1,22 @@
 #include "infinicore/ops/mha_varlen.hpp"
+#include "infinicore/context/context.hpp"
 #include "../../utils.hpp"
+
+#if defined(ENABLE_MOORE_MATE_FLASH_ATTN)
+namespace infinicore::op::mha_varlen_impl::flashattn_moore {
+void execute_direct(Tensor out,
+                    const Tensor &q,
+                    const Tensor &k,
+                    const Tensor &v,
+                    const Tensor &cum_seqlens_q,
+                    const Tensor &cum_seqlens_kv,
+                    std::optional<Tensor> block_table,
+                    int max_seqlen_q,
+                    int max_seqlen_k,
+                    std::optional<Tensor> alibi_slopes,
+                    float scale);
+}
+#endif
 
 namespace infinicore::op {
 
@@ -35,6 +52,23 @@ void MultiheadAttentionVarlen::execute(Tensor out,
                                        int max_seqlen_k,
                                        std::optional<Tensor> alibi_slopes,
                                        float scale) {
+#if defined(ENABLE_MOORE_MATE_FLASH_ATTN)
+    if (!context::isGraphRecording()
+        && out->device().getType() == Device::Type::MOORE) {
+        mha_varlen_impl::flashattn_moore::execute_direct(out,
+                                        q,
+                                        k,
+                                        v,
+                                        cum_seqlens_q,
+                                        cum_seqlens_kv,
+                                        block_table,
+                                        max_seqlen_q,
+                                        max_seqlen_k,
+                                        alibi_slopes,
+                                        scale);
+        return;
+    }
+#endif
     INFINICORE_GRAPH_OP_RECORD_OR_RUN(
         MultiheadAttentionVarlen,
         out, q, k, v, cum_seqlens_q, cum_seqlens_kv, block_table, max_seqlen_q, max_seqlen_k, alibi_slopes, scale);

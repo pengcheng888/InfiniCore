@@ -6,6 +6,9 @@
 
 #include "../../../reduce/cuda/reduce.cuh"
 
+#ifndef INFINIOP_CUDA_KERNEL
+#define INFINIOP_CUDA_KERNEL INFINIOP_MOORE_KERNEL
+#endif
 #include "../cuda/kernel.cuh"
 
 template <unsigned int BLOCK_SIZE, typename Tcompute, typename Tdata, typename Tweight>

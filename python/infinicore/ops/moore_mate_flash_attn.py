@@ -15,7 +15,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 import torch
 
-_REQUIRED_MATE_VERSION = "0.1.3"
+_REQUIRED_MATE_VERSION = "0.2.8.post2"
 _MATE_LOADED = False
 
 try:

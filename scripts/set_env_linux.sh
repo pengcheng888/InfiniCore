@@ -1,10 +1,9 @@
 #!/bin/bash
 
-# Define the content to be added
 content='export INFINI_ROOT="$HOME/.infini"
-export LD_LIBRARY_PATH="$INFINI_ROOT/lib:$LD_LIBRARY_PATH"'
+export TVM_FFI_ROOT="/usr/local/lib/python3.10/dist-packages/tvm_ffi"
+export LD_LIBRARY_PATH="$INFINI_ROOT/lib:$TVM_FFI_ROOT/lib:$LD_LIBRARY_PATH"'
 
-# Check if bashrc file exists
 bashrc_file="$HOME/.bashrc"
 
 if [ ! -f "$bashrc_file" ]; then
@@ -12,7 +11,6 @@ if [ ! -f "$bashrc_file" ]; then
     touch "$bashrc_file"
 fi
 
-# Check if the content already exists
 if grep -q "export INFINI_ROOT=" "$bashrc_file"; then
     echo "INFINI_ROOT configuration already exists in $bashrc_file"
 else
@@ -21,8 +19,13 @@ else
     echo "Configuration added successfully"
 fi
 
-# Reload bashrc
-echo "Reloading $bashrc_file"
-source "$bashrc_file"
+if ! grep -q "export TVM_FFI_ROOT=" "$bashrc_file"; then
+    echo 'export TVM_FFI_ROOT="/usr/local/lib/python3.10/dist-packages/tvm_ffi"' >> "$bashrc_file"
+    echo 'export LD_LIBRARY_PATH="$INFINI_ROOT/lib:$TVM_FFI_ROOT/lib:$LD_LIBRARY_PATH"' >> "$bashrc_file"
+fi
 
-echo "Done! INFINI_ROOT and LD_LIBRARY_PATH have been set"
+export INFINI_ROOT="$HOME/.infini"
+export TVM_FFI_ROOT="/usr/local/lib/python3.10/dist-packages/tvm_ffi"
+export LD_LIBRARY_PATH="$INFINI_ROOT/lib:$TVM_FFI_ROOT/lib:$LD_LIBRARY_PATH"
+
+echo "Done! INFINI_ROOT, TVM_FFI_ROOT and LD_LIBRARY_PATH have been set"
