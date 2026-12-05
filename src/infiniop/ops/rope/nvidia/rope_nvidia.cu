@@ -64,6 +64,34 @@ INFINIOP_CUDA_KERNEL ropeWarpPerRowKernel(
         x_stride_batch, x_stride_seqlen, x_stride_nhead);
 }
 
+template <bool IsGPTJ, typename Tdata, typename Tindex, typename Tangle>
+INFINIOP_CUDA_KERNEL ropeWavefrontPerRowKernel(
+    Tdata *y_,
+    const Tdata *x_,
+    const Tindex *__restrict__ pos_ids,
+    const Tangle *__restrict__ sin_table,
+    const Tangle *__restrict__ cos_table,
+    size_t total_rows,
+    size_t seqlen,
+    size_t nhead,
+    size_t table_dim,
+    size_t pos_stride_batch,
+    bool pos_has_batch_dim,
+    bool has_batch_dim,
+    ptrdiff_t y_stride_batch,
+    ptrdiff_t y_stride_seqlen,
+    ptrdiff_t y_stride_nhead,
+    ptrdiff_t x_stride_batch,
+    ptrdiff_t x_stride_seqlen,
+    ptrdiff_t x_stride_nhead) {
+    ropeGroupPerRowBlock<IsGPTJ, 64>(
+        y_, x_, pos_ids, sin_table, cos_table,
+        total_rows, seqlen, nhead, table_dim,
+        pos_stride_batch, pos_has_batch_dim, has_batch_dim,
+        y_stride_batch, y_stride_seqlen, y_stride_nhead,
+        x_stride_batch, x_stride_seqlen, x_stride_nhead);
+}
+
 namespace op::rope::nvidia {
 
 struct Descriptor::Opaque {
@@ -109,15 +137,47 @@ infiniStatus_t calculateRoPE(const RoPEInfo &info,
                              const Tdata *sin_table,
                              const Tdata *cos_table,
                              cudaStream_t stream) {
+#if defined(ENABLE_HYGON_API)
     (void)block_size;
     bool is_gpt_j = info.algo == infiniopRoPEAlgo_t::INFINIOP_ROPE_ALGO_GPT_J;
-
-    // Calculate position ID stride for batch dimension
     size_t pos_stride_batch = info.pos_has_batch_dim ? info.seqlen : 0;
 
-    // Flatten (batch, seqlen, nhead) rows and let one warp own one row. For
-    // Qwen3 head_dim=128, table_dim=64, this uses all 32 lanes instead of
-    // launching 1024-thread blocks where only the first 64 lanes work.
+    // BW1000 exposes a 64-lane wavefront. Four rows per 256-thread block keep
+    // every active lane useful for Qwen3's 64 table-pair rows.
+    constexpr uint32_t kWavefrontSize = 64;
+    constexpr uint32_t kWavefrontsPerBlock = 4;
+    const size_t total_rows =
+        (info.has_batch_dim ? info.batch : 1) * info.seqlen * info.nhead;
+    const uint32_t nthreads = kWavefrontSize * kWavefrontsPerBlock;
+    const size_t block_count =
+        (total_rows + kWavefrontsPerBlock - 1) / kWavefrontsPerBlock;
+    if (block_count > 2147483647UL) {
+        return INFINI_STATUS_BAD_TENSOR_SHAPE;
+    }
+    const dim3 grid_dim(static_cast<uint32_t>(block_count), 1, 1);
+
+    if (is_gpt_j) {
+        ropeWavefrontPerRowKernel<true><<<grid_dim, nthreads, 0, stream>>>(
+            y, x, pos_ids, sin_table, cos_table,
+            total_rows, info.seqlen, info.nhead, info.table_dim,
+            pos_stride_batch, info.pos_has_batch_dim, info.has_batch_dim,
+            info.y_stride_batch, info.y_stride_seqlen, info.y_stride_nhead,
+            info.x_stride_batch, info.x_stride_seqlen, info.x_stride_nhead);
+    } else {
+        ropeWavefrontPerRowKernel<false><<<grid_dim, nthreads, 0, stream>>>(
+            y, x, pos_ids, sin_table, cos_table,
+            total_rows, info.seqlen, info.nhead, info.table_dim,
+            pos_stride_batch, info.pos_has_batch_dim, info.has_batch_dim,
+            info.y_stride_batch, info.y_stride_seqlen, info.y_stride_nhead,
+            info.x_stride_batch, info.x_stride_seqlen, info.x_stride_nhead);
+    }
+
+    return INFINI_STATUS_SUCCESS;
+#else
+    (void)block_size;
+    bool is_gpt_j = info.algo == infiniopRoPEAlgo_t::INFINIOP_ROPE_ALGO_GPT_J;
+    size_t pos_stride_batch = info.pos_has_batch_dim ? info.seqlen : 0;
+
     constexpr uint32_t kWarpSize = 32;
     constexpr uint32_t kWarpsPerBlock = 8;
     const size_t total_rows =
@@ -134,23 +194,20 @@ infiniStatus_t calculateRoPE(const RoPEInfo &info,
         ropeWarpPerRowKernel<true><<<grid_dim, nthreads, 0, stream>>>(
             y, x, pos_ids, sin_table, cos_table,
             total_rows, info.seqlen, info.nhead, info.table_dim,
-            pos_stride_batch,
-            info.pos_has_batch_dim,
-            info.has_batch_dim,
+            pos_stride_batch, info.pos_has_batch_dim, info.has_batch_dim,
             info.y_stride_batch, info.y_stride_seqlen, info.y_stride_nhead,
             info.x_stride_batch, info.x_stride_seqlen, info.x_stride_nhead);
     } else {
         ropeWarpPerRowKernel<false><<<grid_dim, nthreads, 0, stream>>>(
             y, x, pos_ids, sin_table, cos_table,
             total_rows, info.seqlen, info.nhead, info.table_dim,
-            pos_stride_batch,
-            info.pos_has_batch_dim,
-            info.has_batch_dim,
+            pos_stride_batch, info.pos_has_batch_dim, info.has_batch_dim,
             info.y_stride_batch, info.y_stride_seqlen, info.y_stride_nhead,
             info.x_stride_batch, info.x_stride_seqlen, info.x_stride_nhead);
     }
 
     return INFINI_STATUS_SUCCESS;
+#endif
 }
 
 #define CALCULATE_ROPE(TDATA, TINDEX)                      \

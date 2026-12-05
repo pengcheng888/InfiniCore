@@ -215,4 +215,104 @@ __device__ void ropeWarpPerRowBlock(
     }
 }
 
+// One group owns one (batch, seq, head) row. Hygon uses GROUP_SIZE=64 for its
+// native wavefront; lanes coalesce over the first and second GPT-NeoX halves.
+template <bool IsGPTJ, size_t GROUP_SIZE, typename Tdata, typename Tindex, typename Tangle>
+__device__ void ropeGroupPerRowBlock(
+    Tdata *y_,
+    const Tdata *x_,
+    const Tindex *__restrict__ pos_ids,
+    const Tangle *__restrict__ sin_table,
+    const Tangle *__restrict__ cos_table,
+    size_t total_rows,
+    size_t seqlen,
+    size_t nhead,
+    size_t table_dim,
+    size_t pos_stride_batch,
+    bool pos_has_batch_dim,
+    bool has_batch_dim,
+    ptrdiff_t y_stride_batch,
+    ptrdiff_t y_stride_seqlen,
+    ptrdiff_t y_stride_nhead,
+    ptrdiff_t x_stride_batch,
+    ptrdiff_t x_stride_seqlen,
+    ptrdiff_t x_stride_nhead) {
+    static_assert(GROUP_SIZE > 0, "RoPE group size must be positive");
+
+    const size_t group_id = threadIdx.x / GROUP_SIZE;
+    const size_t lane = threadIdx.x % GROUP_SIZE;
+    const size_t row = size_t(blockIdx.x) * (blockDim.x / GROUP_SIZE) + group_id;
+    if (row >= total_rows) {
+        return;
+    }
+
+    const size_t head_idx = row % nhead;
+    const size_t rest = row / nhead;
+    size_t seq_idx;
+    size_t batch_idx;
+    if (has_batch_dim) {
+        seq_idx = rest % seqlen;
+        batch_idx = rest / seqlen;
+    } else {
+        seq_idx = rest;
+        batch_idx = 0;
+    }
+
+    const auto y_offset = (has_batch_dim ? batch_idx * y_stride_batch : 0) +
+                          seq_idx * y_stride_seqlen + head_idx * y_stride_nhead;
+    const auto x_offset = (has_batch_dim ? batch_idx * x_stride_batch : 0) +
+                          seq_idx * x_stride_seqlen + head_idx * x_stride_nhead;
+    const size_t pos_offset = (pos_has_batch_dim ? batch_idx * pos_stride_batch : 0) + seq_idx;
+    const size_t pos_id = size_t(pos_ids[pos_offset]);
+    const auto table_offset = pos_id * table_dim;
+
+    for (size_t i = lane; i < table_dim; i += GROUP_SIZE) {
+        const Tangle sin__ = sin_table[table_offset + i];
+        const Tangle cos__ = cos_table[table_offset + i];
+
+        if constexpr (IsGPTJ) {
+            if constexpr (std::is_same<Tdata, half>::value) {
+                auto &y = reinterpret_cast<half2 &>(y_[y_offset + 2 * i]);
+                auto &x = reinterpret_cast<const half2 &>(x_[x_offset + 2 * i]);
+                const Tangle x0 = x.x;
+                const Tangle x1 = x.y;
+                y = half2(x0 * cos__ - x1 * sin__, x0 * sin__ + x1 * cos__);
+            } else if constexpr (std::is_same<Tdata, cuda_bfloat16>::value) {
+                auto &y = reinterpret_cast<cuda_bfloat162 &>(y_[y_offset + 2 * i]);
+                auto &x = reinterpret_cast<const cuda_bfloat162 &>(x_[x_offset + 2 * i]);
+                const Tangle x0 = __low2bfloat16(x);
+                const Tangle x1 = __high2bfloat16(x);
+                const Tangle y0 = x0 * cos__ - x1 * sin__;
+                const Tangle y1 = x0 * sin__ + x1 * cos__;
+                y = __floats2bfloat162_rn(y0, y1);
+            } else {
+                const Tangle x0 = x_[x_offset + 2 * i];
+                const Tangle x1 = x_[x_offset + 2 * i + 1];
+                y_[y_offset + 2 * i] = Tdata(x0 * cos__ - x1 * sin__);
+                y_[y_offset + 2 * i + 1] = Tdata(x0 * sin__ + x1 * cos__);
+            }
+        } else {
+            const size_t pos0 = i;
+            const size_t pos1 = i + table_dim;
+
+            if constexpr (std::is_same<Tdata, half>::value) {
+                const Tangle x0 = __half2float(x_[x_offset + pos0]);
+                const Tangle x1 = __half2float(x_[x_offset + pos1]);
+                y_[y_offset + pos0] = __float2half(x0 * cos__ - x1 * sin__);
+                y_[y_offset + pos1] = __float2half(x0 * sin__ + x1 * cos__);
+            } else if constexpr (std::is_same<Tdata, cuda_bfloat16>::value) {
+                const Tangle x0 = __bfloat162float(x_[x_offset + pos0]);
+                const Tangle x1 = __bfloat162float(x_[x_offset + pos1]);
+                y_[y_offset + pos0] = __float2bfloat16(x0 * cos__ - x1 * sin__);
+                y_[y_offset + pos1] = __float2bfloat16(x0 * sin__ + x1 * cos__);
+            } else {
+                const Tangle x0 = x_[x_offset + pos0];
+                const Tangle x1 = x_[x_offset + pos1];
+                y_[y_offset + pos0] = Tdata(x0 * cos__ - x1 * sin__);
+                y_[y_offset + pos1] = Tdata(x0 * sin__ + x1 * cos__);
+            }
+        }
+    }
+}
+
 #endif
