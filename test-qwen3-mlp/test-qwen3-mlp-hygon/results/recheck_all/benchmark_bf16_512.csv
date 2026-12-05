@@ -1,0 +1,2 @@
+num_tokens,dtype,avg_ms,min_ms,p50_ms,p95_ms,p99_ms,max_ms,tokens_per_s,tflops
+512,bfloat16,40.335103,39.982208,40.330448,40.788128,40.948605,40.948605,12693.66,138.001

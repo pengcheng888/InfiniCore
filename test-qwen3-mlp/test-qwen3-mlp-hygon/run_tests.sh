@@ -3,11 +3,14 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+ROOT_DIR="${SCRIPT_DIR}"
+while [[ "${ROOT_DIR}" != "/" && ! -f "${ROOT_DIR}/xmake.lua" ]]; do
+    ROOT_DIR="$(dirname "${ROOT_DIR}")"
+done
 RESULTS_DIR="${RESULTS_DIR:-${SCRIPT_DIR}/results}"
+RECHECK_RESULTS_DIR="${RESULTS_DIR}/recheck_all"
 TEST_SCRIPT="${ROOT_DIR}/test/infinicore/test_qwen3_8b_mlp_prefill.py"
 TOKEN_COUNTS=(512 1024 2048 4096 8192 16384)
-RECHECK_TOKEN_COUNTS=(512 8192)
 WARMUP=1
 REPEATS=8
 RECHECK_WARMUP=2
@@ -29,7 +32,7 @@ export PYTHONPATH="${ROOT_DIR}/python${PYTHONPATH:+:${PYTHONPATH}}"
 export LD_LIBRARY_PATH="${HOME}/.infini/lib:${ROOT_DIR}/python/infinicore/lib:/opt/dtk/lib:/usr/local/lib/python3.10/dist-packages/torch/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 
 rm -rf "${RESULTS_DIR}"
-mkdir -p "${RESULTS_DIR}"
+mkdir -p "${RESULTS_DIR}" "${RECHECK_RESULTS_DIR}"
 
 gpu_status() {
     hy-smi
@@ -58,7 +61,9 @@ gpu_memory_utilization() {
 }
 
 gpu_is_idle() {
-    [[ "$(gpu_utilization)" == "0" && "$(gpu_memory_utilization)" == "0" ]]
+    # hy-smi may report a platform-reserved VRAM pool even when an HCU is unused.
+    # Use HCU utilization as the executable-idle condition and record VRAM separately.
+    [[ "$(gpu_utilization)" == "0" ]]
 }
 
 record_gpu_status() {
@@ -95,7 +100,7 @@ run_benchmark() {
     local token_count="$1"
     local warmup="$2"
     local repeats="$3"
-    local prefix="$4"
+    local output_dir="$4"
 
     wait_for_gpu_idle "token_count_${token_count}"
     record_gpu_status "before token_count_${token_count}"
@@ -105,20 +110,20 @@ run_benchmark() {
         --bench \
         --warmup "${warmup}" \
         --repeats "${repeats}" \
-        --csv "${RESULTS_DIR}/${prefix}benchmark_bf16_${token_count}.csv" \
-        --timings-csv "${RESULTS_DIR}/${prefix}timings_bf16_${token_count}.csv" \
-        2>&1 | tee "${RESULTS_DIR}/${prefix}benchmark_bf16_${token_count}.log"
+        --device cuda:0 \
+        --csv "${output_dir}/benchmark_bf16_${token_count}.csv" \
+        --timings-csv "${output_dir}/timings_bf16_${token_count}.csv" \
+        2>&1 | tee "${output_dir}/benchmark_bf16_${token_count}.log"
 }
 
 write_summary() {
-    local prefix="$1"
-    local first_token_count="$2"
-    local output="$3"
+    local output_dir="$1"
+    local output="$2"
 
     {
-        head -n 1 "${RESULTS_DIR}/${prefix}benchmark_bf16_${first_token_count}.csv"
+        head -n 1 "${output_dir}/benchmark_bf16_${TOKEN_COUNTS[0]}.csv"
         for token_count in "${TOKEN_COUNTS[@]}"; do
-            tail -n +2 "${RESULTS_DIR}/${prefix}benchmark_bf16_${token_count}.csv"
+            tail -n +2 "${output_dir}/benchmark_bf16_${token_count}.csv"
         done
     } > "${output}"
 }
@@ -150,14 +155,15 @@ xmake install -P "${ROOT_DIR}" _infinicore 2>&1 | tee "${RESULTS_DIR}/install.lo
 
 printf '\n=== BF16 prefill benchmarks ===\n'
 for token_count in "${TOKEN_COUNTS[@]}"; do
-    run_benchmark "${token_count}" "${WARMUP}" "${REPEATS}" ""
+    run_benchmark "${token_count}" "${WARMUP}" "${REPEATS}" "${RESULTS_DIR}"
 done
-write_summary "" "${TOKEN_COUNTS[0]}" "${RESULTS_DIR}/benchmark_summary.csv"
+write_summary "${RESULTS_DIR}" "${RESULTS_DIR}/benchmark_summary.csv"
 
-printf '\n=== stable-point rechecks ===\n'
-for token_count in "${RECHECK_TOKEN_COUNTS[@]}"; do
-    run_benchmark "${token_count}" "${RECHECK_WARMUP}" "${RECHECK_REPEATS}" "recheck_"
+printf '\n=== all-size rechecks ===\n'
+for token_count in "${TOKEN_COUNTS[@]}"; do
+    run_benchmark "${token_count}" "${RECHECK_WARMUP}" "${RECHECK_REPEATS}" "${RECHECK_RESULTS_DIR}"
 done
+write_summary "${RECHECK_RESULTS_DIR}" "${RECHECK_RESULTS_DIR}/benchmark_summary.csv"
 
 printf '\nAll Hygon Qwen3-8B MLP benchmarks completed successfully.\n'
 printf 'Results directory: %s\n' "${RESULTS_DIR}"
