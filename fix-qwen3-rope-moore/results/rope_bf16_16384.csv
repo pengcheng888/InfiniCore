@@ -1,0 +1,2 @@
+num_tokens,dtype,avg_ms,min_ms,p50_ms,p95_ms,p99_ms,max_ms,us_per_token
+16384,bfloat16,1.806442,1.80204,1.80532,1.8104,1.8414,1.8414,0.11

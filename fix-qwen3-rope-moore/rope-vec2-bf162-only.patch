@@ -1,0 +1,103 @@
+--- rope_kernel_remove_vec2.h	2026-12-05 13:41:35.478553292 +0800
++++ rope_kernel_warp_vec2.h	2026-12-05 13:37:18.000000000 +0800
+@@ -144,7 +144,8 @@
+     ptrdiff_t y_stride_nhead,
+     ptrdiff_t x_stride_batch,
+     ptrdiff_t x_stride_seqlen,
+-    ptrdiff_t x_stride_nhead) {
++    ptrdiff_t x_stride_nhead,
++    bool use_vec2) {
+ 
+     constexpr size_t kWarpSize = 32;
+     const size_t warps_per_block = blockDim.x / kWarpSize;
+@@ -182,6 +183,31 @@
+     const size_t pos_id = size_t(pos_ids[pos_offset]);
+     const auto table_offset = pos_id * table_dim;
+ 
++    // Vectorized GPT-NEOX path for packed 2-element bf16 access: each lane
++    // owns items (2*lane, 2*lane+1) so x/sin/cos/y pairs load as one 4-byte
++    // access. This halves memory instructions vs the scalar loop.
++    if constexpr (!IsGPTJ && std::is_same<Tdata, cuda_bfloat16>::value) {
++        if (use_vec2 && table_dim % 2 == 0) {
++            const size_t j0 = lane * 2;
++            if (j0 < table_dim) {
++                const auto x1 = *reinterpret_cast<const cuda_bfloat162 *>(x_ + x_offset + j0);
++                const auto x2 = *reinterpret_cast<const cuda_bfloat162 *>(x_ + x_offset + table_dim + j0);
++                const auto s = *reinterpret_cast<const cuda_bfloat162 *>(sin_table + table_offset + j0);
++                const auto c = *reinterpret_cast<const cuda_bfloat162 *>(cos_table + table_offset + j0);
++                const float x1_0 = __low2float(x1), x1_1 = __high2float(x1);
++                const float x2_0 = __low2float(x2), x2_1 = __high2float(x2);
++                const float s_0 = __low2float(s), s_1 = __high2float(s);
++                const float c_0 = __low2float(c), c_1 = __high2float(c);
++                const float y1_0 = x1_0 * c_0 - x2_0 * s_0;
++                const float y1_1 = x1_1 * c_1 - x2_1 * s_1;
++                const float y2_0 = x1_0 * s_0 + x2_0 * c_0;
++                const float y2_1 = x1_1 * s_1 + x2_1 * c_1;
++                *reinterpret_cast<cuda_bfloat162 *>(y_ + y_offset + j0) = __floats2bfloat162_rn(y1_0, y1_1);
++                *reinterpret_cast<cuda_bfloat162 *>(y_ + y_offset + table_dim + j0) = __floats2bfloat162_rn(y2_0, y2_1);
++            }
++            return;
++        }
++    }
+ 
+     for (size_t i = lane; i < table_dim; i += kWarpSize) {
+         Tangle sin__ = sin_table[table_offset + i],
+--- rope_mu_remove_vec2.mu	2026-12-05 13:37:43.177059166 +0800
++++ rope_mu_warp_vec2.mu	2026-12-05 13:37:18.000000000 +0800
+@@ -52,7 +52,8 @@
+     ptrdiff_t y_stride_nhead,
+     ptrdiff_t x_stride_batch,
+     ptrdiff_t x_stride_seqlen,
+-    ptrdiff_t x_stride_nhead) {
++    ptrdiff_t x_stride_nhead,
++    bool use_vec2) {
+     ropeWarpPerRowBlock<IsGPTJ>(
+         y_, x_, pos_ids,
+         sin_table, cos_table,
+@@ -61,7 +62,7 @@
+         pos_has_batch_dim,
+         has_batch_dim,
+         y_stride_batch, y_stride_seqlen, y_stride_nhead,
+-        x_stride_batch, x_stride_seqlen, x_stride_nhead);
++        x_stride_batch, x_stride_seqlen, x_stride_nhead, use_vec2);
+ }
+ 
+ namespace op::rope::moore {
+@@ -126,6 +127,17 @@
+     const size_t nblocks = (total_rows + kWarpsPerBlock - 1) / kWarpsPerBlock;
+     const dim3 grid_dim(static_cast<uint32_t>(nblocks), 1, 1);
+ 
++    // Vectorized bf162 path requires 4-byte alignment on every access.
++    const bool vectorizable =
++        info.data_type == INFINI_DTYPE_BF16 &&
++        info.table_dim % 2 == 0 &&
++        info.y_stride_nhead % 2 == 0 && info.x_stride_nhead % 2 == 0 &&
++        info.y_stride_seqlen % 2 == 0 && info.x_stride_seqlen % 2 == 0 &&
++        info.y_stride_batch % 2 == 0 && info.x_stride_batch % 2 == 0 &&
++        (reinterpret_cast<uintptr_t>(y) % 4 == 0) &&
++        (reinterpret_cast<uintptr_t>(x) % 4 == 0) &&
++        (reinterpret_cast<uintptr_t>(sin_table) % 4 == 0) &&
++        (reinterpret_cast<uintptr_t>(cos_table) % 4 == 0);
+ 
+     if (is_gpt_j) {
+         ropeWarpPerRowKernel<true><<<grid_dim, nthreads, 0, stream>>>(
+@@ -135,7 +147,8 @@
+             info.pos_has_batch_dim,
+             info.has_batch_dim,
+             info.y_stride_batch, info.y_stride_seqlen, info.y_stride_nhead,
+-            info.x_stride_batch, info.x_stride_seqlen, info.x_stride_nhead);
++            info.x_stride_batch, info.x_stride_seqlen, info.x_stride_nhead,
++            vectorizable);
+     } else {
+         ropeWarpPerRowKernel<false><<<grid_dim, nthreads, 0, stream>>>(
+             y, x, pos_ids, sin_table, cos_table,
+@@ -144,7 +157,8 @@
+             info.pos_has_batch_dim,
+             info.has_batch_dim,
+             info.y_stride_batch, info.y_stride_seqlen, info.y_stride_nhead,
+-            info.x_stride_batch, info.x_stride_seqlen, info.x_stride_nhead);
++            info.x_stride_batch, info.x_stride_seqlen, info.x_stride_nhead,
++            vectorizable);
+     }
+ 
+     return INFINI_STATUS_SUCCESS;
