@@ -6,9 +6,13 @@ import statistics
 from pathlib import Path
 
 import torch
-import torch_musa  # noqa: F401  # registers the MUSA backend
 import infinicore
 from infinicore.nn import RoPE
+
+try:
+    import torch_musa  # noqa: F401  # registers the MUSA backend
+except ModuleNotFoundError:
+    pass
 
 
 NUM_Q_HEADS = 32

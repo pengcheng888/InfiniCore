@@ -1,0 +1,6 @@
+date,platform,operator,case,tokens,q_heads,kv_heads,head_dim,dtype,warmup,repeats,timing_method,baseline_avg_ms,baseline_p50_ms,baseline_p95_ms,optimized_avg_ms,optimized_p50_ms,optimized_p95_ms,speedup,optimized_effective_bandwidth_gbs
+2026-12-05,MetaX C550,RoPE Q+K,qwen3-prefill,512,32,8,128,BF16,5,50,CUDA-event,0.262185,0.259456,0.265472,0.097910,0.095104,0.102656,2.678,107.097
+2026-12-05,MetaX C550,RoPE Q+K,qwen3-prefill,1024,32,8,128,BF16,5,50,CUDA-event,0.495356,0.494080,0.511744,0.095468,0.094464,0.100864,5.188,219.573
+2026-12-05,MetaX C550,RoPE Q+K,qwen3-prefill,2048,32,8,128,BF16,5,50,CUDA-event,0.861727,0.859648,0.886272,0.145290,0.143872,0.151808,5.931,288.683
+2026-12-05,MetaX C550,RoPE Q+K,qwen3-prefill,4096,32,8,128,BF16,5,50,CUDA-event,1.657006,1.654400,1.695744,0.247557,0.246784,0.250368,6.693,338.842
+2026-12-05,MetaX C550,RoPE Q+K,qwen3-prefill,8192,32,8,128,BF16,5,50,CUDA-event,3.236623,3.244544,3.265024,0.466519,0.466688,0.470272,6.938,359.662

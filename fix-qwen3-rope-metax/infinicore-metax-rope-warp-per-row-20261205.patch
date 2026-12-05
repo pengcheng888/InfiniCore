@@ -1,0 +1,242 @@
+diff --git a/src/infiniop/ops/rope/metax/rope_metax.maca b/src/infiniop/ops/rope/metax/rope_metax.maca
+index 621a0ac0..b4684b05 100644
+--- a/src/infiniop/ops/rope/metax/rope_metax.maca
++++ b/src/infiniop/ops/rope/metax/rope_metax.maca
+@@ -33,6 +33,146 @@ INFINIOP_METAX_KERNEL ropeThreadPerItemKernel(
+         x_stride_batch, x_stride_seqlen, x_stride_nhead);
+ }
+ 
++// One warp owns one (batch, seq, head) row; lanes stride over table_dim.
++// This replaces the old [seqlen, nhead, batch] grid of max(table_dim, 1024)-thread
++// blocks, where at head_dim=128 only 64 of 1024 threads do real work.
++template <bool IsGPTJ, typename Tdata, typename Tindex, typename Tangle>
++__device__ void ropeWarpPerRowBlock(
++    Tdata *y_,
++    const Tdata *x_,
++    const Tindex *__restrict__ pos_ids,
++    const Tangle *__restrict__ sin_table,
++    const Tangle *__restrict__ cos_table,
++    size_t total_rows,
++    size_t seqlen,
++    size_t nhead,
++    size_t table_dim,
++    size_t pos_stride_batch,
++    bool pos_has_batch_dim,
++    bool has_batch_dim,
++    ptrdiff_t y_stride_batch,
++    ptrdiff_t y_stride_seqlen,
++    ptrdiff_t y_stride_nhead,
++    ptrdiff_t x_stride_batch,
++    ptrdiff_t x_stride_seqlen,
++    ptrdiff_t x_stride_nhead) {
++    constexpr size_t kWarpSize = 32;
++    const size_t warps_per_block = blockDim.x / kWarpSize;
++    const size_t warp_id = threadIdx.x / kWarpSize;
++    const size_t lane = threadIdx.x % kWarpSize;
++    const size_t row = blockIdx.x * warps_per_block + warp_id;
++    if (row >= total_rows) {
++        return;
++    }
++
++    const size_t head_idx = row % nhead;
++    const size_t rest = row / nhead;
++    size_t seq_idx;
++    size_t batch_idx;
++    if (has_batch_dim) {
++        seq_idx = rest % seqlen;
++        batch_idx = rest / seqlen;
++    } else {
++        seq_idx = rest;
++        batch_idx = 0;
++    }
++
++    const auto y_offset = (has_batch_dim ? batch_idx * y_stride_batch : 0) +
++                          seq_idx * y_stride_seqlen + head_idx * y_stride_nhead;
++    const auto x_offset = (has_batch_dim ? batch_idx * x_stride_batch : 0) +
++                          seq_idx * x_stride_seqlen + head_idx * x_stride_nhead;
++
++    size_t pos_offset;
++    if (pos_has_batch_dim) {
++        pos_offset = batch_idx * pos_stride_batch + seq_idx;
++    } else {
++        pos_offset = seq_idx;
++    }
++
++    const size_t pos_id = size_t(pos_ids[pos_offset]);
++    const auto table_offset = pos_id * table_dim;
++
++    for (size_t i = lane; i < table_dim; i += kWarpSize) {
++        Tangle sin__ = sin_table[table_offset + i],
++               cos__ = cos_table[table_offset + i];
++
++        if constexpr (IsGPTJ) {
++            if constexpr (std::is_same<Tdata, half>::value) {
++                auto &y = reinterpret_cast<half2 &>(y_[y_offset + 2 * i]);
++                auto &x = reinterpret_cast<const half2 &>(x_[x_offset + 2 * i]);
++                Tangle y0 = x.x * cos__ - x.y * sin__,
++                       y1 = x.x * sin__ + x.y * cos__;
++                y = half2(y0, y1);
++            } else if constexpr (std::is_same<Tdata, cuda_bfloat16>::value) {
++                auto &y = reinterpret_cast<cuda_bfloat162 &>(y_[y_offset + 2 * i]);
++                auto &x = reinterpret_cast<const cuda_bfloat162 &>(x_[x_offset + 2 * i]);
++                Tangle x0 = __low2bfloat16(x);
++                Tangle x1 = __high2bfloat16(x);
++                Tangle y0 = x0 * cos__ - x1 * sin__;
++                Tangle y1 = x0 * sin__ + x1 * cos__;
++                y = __floats2bfloat162_rn(y0, y1);
++            } else {
++                Tangle x0 = x_[x_offset + 2 * i],
++                       x1 = x_[x_offset + 2 * i + 1];
++                y_[y_offset + 2 * i] = Tdata(x0 * cos__ - x1 * sin__);
++                y_[y_offset + 2 * i + 1] = Tdata(x0 * sin__ + x1 * cos__);
++            }
++        } else {
++            size_t pos0 = i;
++            size_t pos1 = i + table_dim;
++
++            if constexpr (std::is_same<Tdata, half>::value) {
++                Tangle x0 = __half2float(x_[x_offset + pos0]);
++                Tangle x1 = __half2float(x_[x_offset + pos1]);
++                Tangle y0 = x0 * cos__ - x1 * sin__;
++                Tangle y1 = x0 * sin__ + x1 * cos__;
++                y_[y_offset + pos0] = __float2half(y0);
++                y_[y_offset + pos1] = __float2half(y1);
++            } else if constexpr (std::is_same<Tdata, cuda_bfloat16>::value) {
++                Tangle x0 = __bfloat162float(x_[x_offset + pos0]);
++                Tangle x1 = __bfloat162float(x_[x_offset + pos1]);
++                Tangle y0 = x0 * cos__ - x1 * sin__;
++                Tangle y1 = x0 * sin__ + x1 * cos__;
++                y_[y_offset + pos0] = __float2bfloat16(y0);
++                y_[y_offset + pos1] = __float2bfloat16(y1);
++            } else {
++                Tangle x0 = x_[x_offset + pos0];
++                Tangle x1 = x_[x_offset + pos1];
++                y_[y_offset + pos0] = x0 * cos__ - x1 * sin__;
++                y_[y_offset + pos1] = x0 * sin__ + x1 * cos__;
++            }
++        }
++    }
++}
++
++template <bool IsGPTJ, typename Tdata, typename Tindex, typename Tangle>
++INFINIOP_METAX_KERNEL ropeWarpPerRowKernel(
++    Tdata *y_,
++    const Tdata *x_,
++    const Tindex *__restrict__ pos_ids,
++    const Tangle *__restrict__ sin_table,
++    const Tangle *__restrict__ cos_table,
++    size_t total_rows,
++    size_t seqlen,
++    size_t nhead,
++    size_t table_dim,
++    size_t pos_stride_batch,
++    bool pos_has_batch_dim,
++    bool has_batch_dim,
++    ptrdiff_t y_stride_batch,
++    ptrdiff_t y_stride_seqlen,
++    ptrdiff_t y_stride_nhead,
++    ptrdiff_t x_stride_batch,
++    ptrdiff_t x_stride_seqlen,
++    ptrdiff_t x_stride_nhead) {
++    ropeWarpPerRowBlock<IsGPTJ>(
++        y_, x_, pos_ids, sin_table, cos_table,
++        total_rows, seqlen, nhead, table_dim,
++        pos_stride_batch, pos_has_batch_dim, has_batch_dim,
++        y_stride_batch, y_stride_seqlen, y_stride_nhead,
++        x_stride_batch, x_stride_seqlen, x_stride_nhead);
++}
++
+ namespace op::rope::metax {
+ 
+ struct Descriptor::Opaque {
+@@ -78,38 +218,36 @@ infiniStatus_t calculateRoPE(const RoPEInfo &info,
+                              const Tdata *sin_table,
+                              const Tdata *cos_table,
+                              hcStream_t stream) {
+-    auto dimx = uint32_t(info.seqlen);
+-    auto dimy = uint32_t(info.nhead);
+-
+-    // For 3D tensors, batch dimension is not in blockIdx
+-    auto dimz = info.has_batch_dim ? uint32_t(info.batch) : 1;
+-
+-    int nthreads = std::max(int(info.table_dim), block_size);
++    (void)block_size;
+     bool is_gpt_j = info.algo == infiniopRoPEAlgo_t::INFINIOP_ROPE_ALGO_GPT_J;
+ 
+     // Calculate position ID stride for batch dimension
+     size_t pos_stride_batch = info.pos_has_batch_dim ? info.seqlen : 0;
+ 
+-    dim3 grid_dim;
+-    if (info.has_batch_dim) {
+-        // 4D tensors: use 3D grid [seqlen, nhead, batch]
+-        grid_dim = dim3(dimx, dimy, dimz);
+-    } else {
+-        // 3D tensors: use 2D grid [seqlen, nhead], batch dimension is 1
+-        grid_dim = dim3(dimx, dimy);
+-    }
++    // Flatten (batch, seqlen, nhead) rows into a 1D grid. One warp owns one
++    // row, so head_dim=128/rotary_dim=128 uses 32 lanes x 2 items instead of
++    // a 1024-thread block where 960 threads exit immediately.
++    constexpr uint32_t kWarpSize = 32;
++    constexpr uint32_t kWarpsPerBlock = 8; // 256 threads
++    const size_t total_rows =
++        (info.has_batch_dim ? info.batch : 1) * info.seqlen * info.nhead;
++    const uint32_t nthreads = kWarpsPerBlock * kWarpSize;
++    const size_t nblocks = (total_rows + kWarpsPerBlock - 1) / kWarpsPerBlock;
++    const dim3 grid_dim(static_cast<uint32_t>(nblocks), 1, 1);
+ 
+     if (is_gpt_j) {
+-        ropeThreadPerItemKernel<true><<<grid_dim, nthreads, 0, stream>>>(
+-            y, x, pos_ids, sin_table, cos_table, info.table_dim,
++        ropeWarpPerRowKernel<true><<<grid_dim, nthreads, 0, stream>>>(
++            y, x, pos_ids, sin_table, cos_table,
++            total_rows, info.seqlen, info.nhead, info.table_dim,
+             pos_stride_batch,
+             info.pos_has_batch_dim,
+             info.has_batch_dim,
+             info.y_stride_batch, info.y_stride_seqlen, info.y_stride_nhead,
+             info.x_stride_batch, info.x_stride_seqlen, info.x_stride_nhead);
+     } else {
+-        ropeThreadPerItemKernel<false><<<grid_dim, nthreads, 0, stream>>>(
+-            y, x, pos_ids, sin_table, cos_table, info.table_dim,
++        ropeWarpPerRowKernel<false><<<grid_dim, nthreads, 0, stream>>>(
++            y, x, pos_ids, sin_table, cos_table,
++            total_rows, info.seqlen, info.nhead, info.table_dim,
+             pos_stride_batch,
+             info.pos_has_batch_dim,
+             info.has_batch_dim,
+diff --git a/test/infinicore/test_qwen3_8b_rope_prefill.py b/test/infinicore/test_qwen3_8b_rope_prefill.py
+index a4863d89..182a936c 100644
+--- a/test/infinicore/test_qwen3_8b_rope_prefill.py
++++ b/test/infinicore/test_qwen3_8b_rope_prefill.py
+@@ -6,10 +6,14 @@ import statistics
+ from pathlib import Path
+ 
+ import torch
+-import torch_musa  # noqa: F401  # registers the MUSA backend
+ import infinicore
+ from infinicore.nn import RoPE
+ 
++try:
++    import torch_musa  # noqa: F401  # registers the MUSA backend
++except ModuleNotFoundError:
++    pass
++
+ 
+ NUM_Q_HEADS = 32
+ NUM_KV_HEADS = 8
+diff --git a/test/infiniop/rope.py b/test/infiniop/rope.py
+index 2e5da970..66adc911 100644
+--- a/test/infiniop/rope.py
++++ b/test/infiniop/rope.py
+@@ -33,6 +33,10 @@ _TEST_CASES_ = [
+     ((3, 32, 128), (8000, 200, 1), (7000, 128, 1)),
+     ((8, 1, 32, 128), None, None),
+     ((8, 10, 32, 64), None, None),
++    ((1, 512, 32, 128), None, None),
++    ((1, 512, 8, 128), None, None),
++    ((1, 4096, 32, 128), None, None),
++    ((1, 4096, 8, 128), None, None),
+     ((8, 20, 32, 64), (40960, 64, 1280, 1), (40960, 64, 1280, 1)),
+     ((8, 20, 4, 64), (1048576, 64, 262144, 1), (1048576, 64, 262144, 1)),
+ ]
