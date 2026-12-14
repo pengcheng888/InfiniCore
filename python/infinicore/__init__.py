@@ -132,6 +132,7 @@ from infinicore.ops.matmul import matmul
 from infinicore.ops.mha import mha
 from infinicore.ops.mha_kvcache import mha_kvcache
 from infinicore.ops.mha_varlen import mha_varlen
+from infinicore.ops.mha_varlen import mha_varlen_mubin
 from infinicore.ops.moe_argsort_bincount import moe_argsort_bincount_with_inv_pos_
 from infinicore.ops.moe_expand_input import moe_expand_input_with_inv_pos_
 from infinicore.ops.moe_silu_and_mul_quant import moe_silu_and_mul_quant_
@@ -303,6 +304,7 @@ __all__ = [
     "from_torch",
     "mha_kvcache",
     "mha_varlen",
+    "mha_varlen_mubin",
     "mha",
     "fmin",
     "floor_divide",

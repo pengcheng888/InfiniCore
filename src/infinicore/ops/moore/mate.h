@@ -12,6 +12,7 @@
 #include <tvm/ffi/optional.h>
 
 #include <cstdio>
+#include <cstdint>
 #include <fstream>
 #include <memory>
 #include <optional>
@@ -266,6 +267,45 @@ class MateFmhaRuntime {
   DLPackManagedTensorAllocator allocator_{nullptr};
   detail::DlSymbol forward_;
   detail::DlSymbol combine_;
+};
+
+class MateMubinRuntime {
+ public:
+  void Load(at::ScalarType dtype, bool causal, int64_t head_dim) {
+    py::gil_scoped_acquire gil;
+    const auto torch = py::module_::import("torch");
+    py::object torch_dtype;
+    if (dtype == at::kBFloat16) {
+      torch_dtype = torch.attr("bfloat16");
+    } else if (dtype == at::kHalf) {
+      torch_dtype = torch.attr("float16");
+    } else {
+      throw std::runtime_error(
+          "MATE mubin FlashAttention only supports float16 and bfloat16");
+    }
+
+    const auto api = py::module_::import(
+        "mate.jit.mubin.flash_attention.flash_attention_api");
+    py::object plan = api.attr("_get_flash_attention_mubin_launch_plan")(
+        torch_dtype, causal, true, head_dim, false);
+    kernel_path_ = py::str(plan.attr("__getitem__")(0)).cast<std::string>();
+    py::object python_launch = plan.attr("__getitem__")(1);
+    const auto handle =
+        python_launch.attr("__chandle__")().cast<int64_t>();
+    auto object_ptr =
+        tvm::ffi::details::ObjectUnsafe::ObjectPtrFromUnowned<
+            tvm::ffi::FunctionObj>(
+            reinterpret_cast<TVMFFIObject*>(handle));
+    launch_ = tvm::ffi::details::ObjectUnsafe::ObjectRefFromObjectPtr<
+        tvm::ffi::Function>(std::move(object_ptr));
+  }
+
+  const std::string& KernelPath() const { return kernel_path_; }
+  const tvm::ffi::Function& Launch() const { return launch_; }
+
+ private:
+  std::string kernel_path_;
+  tvm::ffi::Function launch_;
 };
 
 }  // namespace infini::ops::linked::tvm_ffi::moore

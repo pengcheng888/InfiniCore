@@ -74,6 +74,33 @@ void py_mha_varlen_(Tensor out,
         scale);
 }
 
+Tensor py_mha_varlen_mubin(Tensor q,
+                           Tensor k,
+                           Tensor v,
+                           Tensor cum_seqlens_q,
+                           Tensor cum_seqlens_k,
+                           int max_seqlen_q,
+                           int max_seqlen_k,
+                           float scale) {
+    return op::mha_varlen_mubin(
+        q, k, v, cum_seqlens_q, cum_seqlens_k,
+        max_seqlen_q, max_seqlen_k, scale);
+}
+
+void py_mha_varlen_mubin_(Tensor out,
+                          Tensor q,
+                          Tensor k,
+                          Tensor v,
+                          Tensor cum_seqlens_q,
+                          Tensor cum_seqlens_k,
+                          int max_seqlen_q,
+                          int max_seqlen_k,
+                          float scale) {
+    op::mha_varlen_mubin_(
+        out, q, k, v, cum_seqlens_q, cum_seqlens_k,
+        max_seqlen_q, max_seqlen_k, scale);
+}
+
 inline void bind_mha_varlen(py::module &m) {
     m.def(
         "mha_varlen",
@@ -105,6 +132,33 @@ inline void bind_mha_varlen(py::module &m) {
         py::arg("alibi_slopes"),
         py::arg("scale"),
         R"doc(In-place variable-length multi-head attention.)doc");
+
+    m.def(
+        "mha_varlen_mubin",
+        &ops::py_mha_varlen_mubin,
+        py::arg("q"),
+        py::arg("k"),
+        py::arg("v"),
+        py::arg("cum_seqlens_q"),
+        py::arg("cum_seqlens_k"),
+        py::arg("max_seqlen_q"),
+        py::arg("max_seqlen_k"),
+        py::arg("scale"),
+        R"doc(Moore MUBIN variable-length multi-head attention.)doc");
+
+    m.def(
+        "mha_varlen_mubin_",
+        &ops::py_mha_varlen_mubin_,
+        py::arg("out"),
+        py::arg("q"),
+        py::arg("k"),
+        py::arg("v"),
+        py::arg("cum_seqlens_q"),
+        py::arg("cum_seqlens_k"),
+        py::arg("max_seqlen_q"),
+        py::arg("max_seqlen_k"),
+        py::arg("scale"),
+        R"doc(In-place Moore MUBIN variable-length multi-head attention.)doc");
 }
 
 } // namespace infinicore::ops

@@ -108,6 +108,10 @@ std::mutex runtime_cache_mutex;
 RuntimeCache runtime_cache;
 std::mutex direct_lse_mutex;
 std::map<std::string, at::Tensor> direct_lse_cache;
+using MubinRuntimeCache =
+    std::map<std::string, std::shared_ptr<mate::MateMubinRuntime>>;
+std::mutex mubin_runtime_cache_mutex;
+MubinRuntimeCache mubin_runtime_cache;
 
 void InvokeRuntime(mate::MateFmhaRuntime &runtime,
                    const at::Tensor &out_tensor,
@@ -188,6 +192,47 @@ void InvokeRuntime(mate::MateFmhaRuntime &runtime,
     const auto actual_num_splits = outputs[1].cast<int>();
     CallCombine(runtime, dl_out, dl_lse, accumulators, dl_cu_q,
                 max_seqlen_q, actual_num_splits);
+}
+
+void InvokeMubinRuntime(mate::MateMubinRuntime &runtime,
+                        const at::Tensor &out_tensor,
+                        const at::Tensor &q_tensor,
+                        const at::Tensor &k_tensor,
+                        const at::Tensor &v_tensor,
+                        const at::Tensor &cu_seqlens_q,
+                        const at::Tensor &cu_seqlens_k,
+                        int max_seqlen_q,
+                        int max_seqlen_k,
+                        float scale) {
+    at::Tensor lse = at::empty(
+        {q_tensor.size(1), q_tensor.size(0)},
+        q_tensor.options().dtype(at::kFloat));
+
+    mate::detail::DlPackTensor dl_q{q_tensor};
+    mate::detail::DlPackTensor dl_k{k_tensor};
+    mate::detail::DlPackTensor dl_v{v_tensor};
+    mate::detail::DlPackTensor dl_cu_q{cu_seqlens_q};
+    mate::detail::DlPackTensor dl_cu_k{cu_seqlens_k};
+    mate::detail::DlPackTensor dl_out{out_tensor};
+    mate::detail::DlPackTensor dl_lse{lse};
+
+    const mate::detail::TvmStreamGuard tvm_stream_guard{
+        dl_q.Get()->device,
+        c10::musa::getCurrentMUSAStream(q_tensor.device().index()).stream()};
+
+    runtime.Launch()(
+        runtime.KernelPath(),
+        tvm::ffi::TensorView(dl_q.Get()),
+        tvm::ffi::TensorView(dl_k.Get()),
+        tvm::ffi::TensorView(dl_v.Get()),
+        static_cast<double>(scale),
+        tvm::ffi::TensorView(dl_out.Get()),
+        tvm::ffi::TensorView(dl_lse.Get()),
+        OptionalTensorView{tvm::ffi::TensorView(dl_cu_q.Get())},
+        OptionalTensorView{tvm::ffi::TensorView(dl_cu_k.Get())},
+        tvm::ffi::Optional<int64_t>{max_seqlen_q},
+        tvm::ffi::Optional<int64_t>{max_seqlen_k},
+        OptionalTensorView{});
 }
 
 } // namespace
@@ -516,6 +561,103 @@ void execute_direct(Tensor out,
                   max_seqlen_k,
                   scale,
                   c10::musa::getCurrentMUSAStream(q_tensor.device().index()));
+}
+
+void execute_mubin(Tensor out,
+                   const Tensor &q,
+                   const Tensor &k,
+                   const Tensor &v,
+                   const Tensor &cum_seqlens_q,
+                   const Tensor &cum_seqlens_k,
+                   int max_seqlen_q,
+                   int max_seqlen_k,
+                   float scale) {
+    if (out->device().getType() != Device::Type::MOORE
+        || q->device().getType() != Device::Type::MOORE
+        || k->device().getType() != Device::Type::MOORE
+        || v->device().getType() != Device::Type::MOORE) {
+        throw std::runtime_error(
+            "[mha_varlen_mubin/moore] tensors must be on a Moore device");
+    }
+    if (q->ndim() != 3 || k->ndim() != 3 || v->ndim() != 3
+        || out->ndim() != 3) {
+        throw std::runtime_error(
+            "[mha_varlen_mubin/moore] q, k, v and out must be 3D tensors");
+    }
+    if (q->dtype() != k->dtype() || q->dtype() != v->dtype()
+        || q->dtype() != out->dtype()
+        || (q->dtype() != DataType::BF16 && q->dtype() != DataType::F16)) {
+        throw std::runtime_error(
+            "[mha_varlen_mubin/moore] q, k, v and out must have the same "
+            "float16 or bfloat16 dtype");
+    }
+    if (q->shape()[0] != out->shape()[0]
+        || k->shape()[0] != v->shape()[0]
+        || q->shape()[1] < k->shape()[1]
+        || q->shape()[1] != out->shape()[1]
+        || q->shape()[2] != k->shape()[2]
+        || v->shape()[2] != out->shape()[2]) {
+        throw std::runtime_error(
+            "[mha_varlen_mubin/moore] tensor shapes are inconsistent");
+    }
+    if (cum_seqlens_q->dtype() != DataType::I32
+        || cum_seqlens_k->dtype() != DataType::I32
+        || cum_seqlens_q->shape() != cum_seqlens_k->shape()
+        || cum_seqlens_q->shape().empty()) {
+        throw std::runtime_error(
+            "[mha_varlen_mubin/moore] cumulative sequence lengths must be "
+            "same-shaped int32 tensors");
+    }
+    if (max_seqlen_q <= 0 || max_seqlen_k <= 0) {
+        throw std::runtime_error(
+            "[mha_varlen_mubin/moore] max sequence lengths must be positive");
+    }
+
+    auto out_tensor = infinicore::adaptor::to_aten_tensor(out);
+    auto q_tensor = infinicore::adaptor::to_aten_tensor(q).contiguous();
+    auto k_tensor = infinicore::adaptor::to_aten_tensor(k).contiguous();
+    auto v_tensor = infinicore::adaptor::to_aten_tensor(v).contiguous();
+    auto cu_q = infinicore::adaptor::to_aten_tensor(cum_seqlens_q)
+                    .contiguous();
+    auto cu_k = infinicore::adaptor::to_aten_tensor(cum_seqlens_k)
+                    .contiguous();
+
+    if (!out_tensor.is_contiguous()) {
+        throw std::runtime_error(
+            "[mha_varlen_mubin/moore] out must be contiguous");
+    }
+
+    std::ostringstream key;
+    key << "dtype:" << q_tensor.scalar_type()
+        << ",head_dim:" << q_tensor.size(2);
+    std::shared_ptr<mate::MateMubinRuntime> runtime;
+    {
+        std::lock_guard<std::mutex> lock(mubin_runtime_cache_mutex);
+        auto cached = mubin_runtime_cache.find(key.str());
+        if (cached != mubin_runtime_cache.end()) runtime = cached->second;
+    }
+    if (runtime == nullptr) {
+        py::gil_scoped_acquire gil;
+        try {
+            auto new_runtime = std::make_shared<mate::MateMubinRuntime>();
+            new_runtime->Load(q_tensor.scalar_type(), true,
+                              q_tensor.size(2));
+            {
+                std::lock_guard<std::mutex> lock(mubin_runtime_cache_mutex);
+                auto [inserted, unused] =
+                    mubin_runtime_cache.emplace(key.str(), new_runtime);
+                (void)unused;
+                runtime = inserted->second;
+            }
+        } catch (const py::error_already_set &error) {
+            throw std::runtime_error(
+                std::string("[mha_varlen_mubin/moore] bootstrap failed: ")
+                + error.what());
+        }
+    }
+
+    InvokeMubinRuntime(*runtime, out_tensor, q_tensor, k_tensor, v_tensor,
+                       cu_q, cu_k, max_seqlen_q, max_seqlen_k, scale);
 }
 
 void cleanup(void **planned_meta_ptr) {

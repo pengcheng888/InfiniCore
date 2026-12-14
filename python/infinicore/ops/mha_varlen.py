@@ -47,3 +47,43 @@ def mha_varlen(
     )
 
     return out
+
+
+def mha_varlen_mubin(
+    q: Tensor,
+    k: Tensor,
+    v: Tensor,
+    cum_seqlens_q: Tensor,
+    cum_seqlens_k: Tensor,
+    max_seqlen_q: int,
+    max_seqlen_k: int,
+    scale: float = 1.0,
+    *,
+    out: Tensor | None = None,
+):
+    if out is None:
+        return Tensor(
+            _infinicore.mha_varlen_mubin(
+                q._underlying,
+                k._underlying,
+                v._underlying,
+                cum_seqlens_q._underlying,
+                cum_seqlens_k._underlying,
+                max_seqlen_q,
+                max_seqlen_k,
+                scale,
+            )
+        )
+
+    _infinicore.mha_varlen_mubin_(
+        out._underlying,
+        q._underlying,
+        k._underlying,
+        v._underlying,
+        cum_seqlens_q._underlying,
+        cum_seqlens_k._underlying,
+        max_seqlen_q,
+        max_seqlen_k,
+        scale,
+    )
+    return out

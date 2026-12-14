@@ -43,4 +43,23 @@ void mha_varlen_(Tensor out,
                  std::optional<Tensor> alibi_slopes,
                  float scale);
 
+Tensor mha_varlen_mubin(const Tensor &q,
+                        const Tensor &k,
+                        const Tensor &v,
+                        const Tensor &cum_seqlens_q,
+                        const Tensor &cum_seqlens_k,
+                        int max_seqlen_q,
+                        int max_seqlen_k,
+                        float scale);
+
+void mha_varlen_mubin_(Tensor out,
+                       const Tensor &q,
+                       const Tensor &k,
+                       const Tensor &v,
+                       const Tensor &cum_seqlens_q,
+                       const Tensor &cum_seqlens_k,
+                       int max_seqlen_q,
+                       int max_seqlen_k,
+                       float scale);
+
 } // namespace infinicore::op

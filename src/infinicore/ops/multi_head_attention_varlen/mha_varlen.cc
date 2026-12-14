@@ -15,6 +15,15 @@ void execute_direct(Tensor out,
                     int max_seqlen_k,
                     std::optional<Tensor> alibi_slopes,
                     float scale);
+void execute_mubin(Tensor out,
+                   const Tensor &q,
+                   const Tensor &k,
+                   const Tensor &v,
+                   const Tensor &cum_seqlens_q,
+                   const Tensor &cum_seqlens_k,
+                   int max_seqlen_q,
+                   int max_seqlen_k,
+                   float scale);
 }
 #endif
 
@@ -104,6 +113,43 @@ void mha_varlen_(Tensor out,
                  std::optional<Tensor> alibi_slopes,
                  float scale) {
     MultiheadAttentionVarlen::execute(out, q, k, v, cum_seqlens_q, cum_seqlens_kv, block_table, max_seqlen_q, max_seqlen_k, alibi_slopes, scale);
+}
+
+Tensor mha_varlen_mubin(const Tensor &q,
+                        const Tensor &k,
+                        const Tensor &v,
+                        const Tensor &cum_seqlens_q,
+                        const Tensor &cum_seqlens_k,
+                        int max_seqlen_q,
+                        int max_seqlen_k,
+                        float scale) {
+    auto out_shape = q->shape();
+    out_shape.back() = v->shape().back();
+    auto out = Tensor::empty(out_shape, q->dtype(), q->device());
+    mha_varlen_mubin_(out, q, k, v, cum_seqlens_q, cum_seqlens_k,
+                      max_seqlen_q, max_seqlen_k, scale);
+    return out;
+}
+
+void mha_varlen_mubin_(Tensor out,
+                       const Tensor &q,
+                       const Tensor &k,
+                       const Tensor &v,
+                       const Tensor &cum_seqlens_q,
+                       const Tensor &cum_seqlens_k,
+                       int max_seqlen_q,
+                       int max_seqlen_k,
+                       float scale) {
+#if defined(ENABLE_MOORE_MATE_FLASH_ATTN)
+    if (out->device().getType() == Device::Type::MOORE) {
+        mha_varlen_impl::flashattn_moore::execute_mubin(
+            out, q, k, v, cum_seqlens_q, cum_seqlens_k,
+            max_seqlen_q, max_seqlen_k, scale);
+        return;
+    }
+#endif
+    throw std::runtime_error(
+        "mha_varlen_mubin is only implemented for Moore FlashAttention");
 }
 
 } // namespace infinicore::op
