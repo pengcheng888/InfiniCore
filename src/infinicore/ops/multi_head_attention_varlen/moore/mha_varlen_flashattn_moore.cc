@@ -204,9 +204,18 @@ void InvokeMubinRuntime(mate::MateMubinRuntime &runtime,
                         int max_seqlen_q,
                         int max_seqlen_k,
                         float scale) {
-    at::Tensor lse = at::empty(
-        {q_tensor.size(1), q_tensor.size(0)},
-        q_tensor.options().dtype(at::kFloat));
+    // MUBIN_OPTIMIZED: cached LSE tensor (avoids at::empty per call)
+    static thread_local at::Tensor cached_lse;
+    static thread_local int64_t cached_d0 = -1, cached_d1 = -1;
+    const auto lse_d0 = q_tensor.size(1);
+    const auto lse_d1 = q_tensor.size(0);
+    if (cached_d0 != lse_d0 || cached_d1 != lse_d1 || !cached_lse.defined()) {
+        cached_lse = at::empty({lse_d0, lse_d1},
+                                q_tensor.options().dtype(at::kFloat));
+        cached_d0 = lse_d0;
+        cached_d1 = lse_d1;
+    }
+    at::Tensor &lse = cached_lse;
 
     mate::detail::DlPackTensor dl_q{q_tensor};
     mate::detail::DlPackTensor dl_k{k_tensor};

@@ -29,6 +29,31 @@ void execute_mubin(Tensor out,
 
 namespace infinicore::op {
 
+// MubinGraphOperator: custom GraphOperator wrapping execute_mubin.
+// Records MUBIN attention into InfiniCore graphs for prefill graph replay.
+class MubinGraphOperator : public infinicore::graph::GraphOperator {
+public:
+    MubinGraphOperator(Tensor out, Tensor q, Tensor k, Tensor v,
+                       Tensor cu_q, Tensor cu_k,
+                       int max_q, int max_k, float scale)
+        : out_(std::move(out)), q_(std::move(q)), k_(std::move(k)),
+          v_(std::move(v)), cu_q_(std::move(cu_q)), cu_k_(std::move(cu_k)),
+          max_q_(max_q), max_k_(max_k), scale_(scale) {}
+
+    void run() const override {
+#if defined(ENABLE_MOORE_MATE_FLASH_ATTN)
+        infinicore::op::mha_varlen_impl::flashattn_moore::execute_mubin(
+            out_, q_, k_, v_, cu_q_, cu_k_, max_q_, max_k_, scale_);
+#endif
+    }
+
+private:
+    Tensor out_, q_, k_, v_, cu_q_, cu_k_;
+    int max_q_, max_k_;
+    float scale_;
+};
+
+
 INFINICORE_GRAPH_OP_DISPATCHERS_IMPL(MultiheadAttentionVarlen);
 
 MultiheadAttentionVarlen::MultiheadAttentionVarlen(Tensor out,
@@ -142,9 +167,16 @@ void mha_varlen_mubin_(Tensor out,
                        float scale) {
 #if defined(ENABLE_MOORE_MATE_FLASH_ATTN)
     if (out->device().getType() == Device::Type::MOORE) {
-        mha_varlen_impl::flashattn_moore::execute_mubin(
+        if (!context::isGraphRecording()) {
+            mha_varlen_impl::flashattn_moore::execute_mubin(
+                out, q, k, v, cum_seqlens_q, cum_seqlens_k,
+                max_seqlen_q, max_seqlen_k, scale);
+            return;
+        }
+        auto mubin_op = std::make_shared<MubinGraphOperator>(
             out, q, k, v, cum_seqlens_q, cum_seqlens_k,
             max_seqlen_q, max_seqlen_k, scale);
+        context::addGraphOperator(mubin_op);
         return;
     }
 #endif
