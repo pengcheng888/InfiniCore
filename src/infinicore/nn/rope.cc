@@ -93,7 +93,7 @@ void RoPE::initialize_cache() {
     // Reuse the CPU tables and BF16 conversion once per shared RoPE instance.
     if (device_.getType() == Device::Type::MOORE && dtype_ == DataType::BF16
         && algo_ == Algo::GPT_NEOX && rotary_dim_ == 128 && head_dim_ == 128
-        && !mrope_section_ && op::vllm_qk_rope_available()) {
+        && !mrope_section_ && (op::vllm_qk_rope_available() || op::vllm_qk_rope_cache_available())) {
         INFINICORE_NN_BUFFER_INIT(cos_sin_cache, ({max_seq_len_, rotary_dim_}, dtype_, device_));
     }
 
