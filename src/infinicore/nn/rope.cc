@@ -4,6 +4,7 @@
 #include "infinicore/ops/mrope.hpp"
 #include "infinicore/ops/rope.hpp"
 #include "infinicore/ops/rotary_embedding.hpp"
+#include "infinicore/ops/vllm_qk_rope.hpp"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -88,6 +89,13 @@ void RoPE::initialize_cache() {
         INFINICORE_NN_BUFFER_INIT(cos_sin_cache, ({max_seq_len_, rotary_dim_}, dtype_, device_));
     }
 #endif
+
+    // Reuse the CPU tables and BF16 conversion once per shared RoPE instance.
+    if (device_.getType() == Device::Type::MOORE && dtype_ == DataType::BF16
+        && algo_ == Algo::GPT_NEOX && rotary_dim_ == 128 && head_dim_ == 128
+        && !mrope_section_ && op::vllm_qk_rope_available()) {
+        INFINICORE_NN_BUFFER_INIT(cos_sin_cache, ({max_seq_len_, rotary_dim_}, dtype_, device_));
+    }
 
     // Pre-compute sin and cos values
     // Frequency generation always uses GPT-J style (theta^(-2j/rotary_dim)).
@@ -195,7 +203,7 @@ Tensor RoPE::forward(const Tensor &x, const Tensor &pos, bool in_place) const {
     }
 
 #ifdef ENABLE_INFINIOPS_API
-    if (cos_sin_cache_) {
+    if (cos_sin_cache_ && device_.getType() != Device::Type::MOORE) {
         if (!in_place) {
             y->copy_from(x);
         }
@@ -280,7 +288,7 @@ std::pair<Tensor, Tensor> RoPE::forward(const Tensor &q_out,
                                         const Tensor &positions) const {
     if (!mrope_section_.has_value()) {
 #ifdef ENABLE_INFINIOPS_API
-        if (cos_sin_cache_) {
+        if (cos_sin_cache_ && device_.getType() != Device::Type::MOORE) {
             auto mutable_q_out = q_out;
             auto mutable_k_out = k_out;
             mutable_q_out->copy_from(q);

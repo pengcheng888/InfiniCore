@@ -89,6 +89,7 @@ public:
     bool mrope_interleaved() const { return mrope_interleaved_; }
     const Tensor &sin_cache() const { return sin_cache_; }
     const Tensor &cos_cache() const { return cos_cache_; }
+    const Tensor &cos_sin_cache() const { return cos_sin_cache_; }
 
     // String representation
     std::string extra_repr() const;
