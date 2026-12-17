@@ -22,9 +22,58 @@ INFINIOP_MOORE_KERNEL pagedCaching(
 }
 
 namespace op::paged_caching::moore {
+namespace {
+// Eight BF16 values per 16-byte transaction, one 128-thread block per token.
+// Keep the K and V strides independent: V can be a view into the QKV projection.
+constexpr int kPack = 8;
+constexpr int kHeadDim = 128;
+constexpr int kHeads = 8;
+constexpr int kPacksPerHead = kHeadDim / kPack;
+constexpr int kThreads = kHeads * kPacksPerHead;
+
+struct PackedStrides {
+    ptrdiff_t token, head, cache_block, cache_head, cache_slot;
+};
+
+INFINIOP_MOORE_KERNEL pagedCachingBf16x8(
+    uint4 *kc, uint4 *vc, const uint4 *k, const uint4 *v, const int64_t *slots,
+    PackedStrides ks, PackedStrides vs, int block_shift) {
+    const auto token = blockIdx.x;
+    const int64_t slot = slots[token];
+    if (slot < 0) {
+        return;
+    }
+    const int head = threadIdx.x / kPacksPerHead;
+    const int lane = threadIdx.x % kPacksPerHead;
+    const int64_t block = slot >> block_shift;
+    const int64_t offset = slot & ((int64_t{1} << block_shift) - 1);
+    const auto kv = k[token * ks.token + head * ks.head + lane];
+    const auto vv = v[token * vs.token + head * vs.head + lane];
+    kc[block * ks.cache_block + head * ks.cache_head + offset * ks.cache_slot + lane] = kv;
+    vc[block * vs.cache_block + head * vs.cache_head + offset * vs.cache_slot + lane] = vv;
+}
+
+bool canPack(const PagedCachingInfo &info) {
+    if (info.dtype != INFINI_DTYPE_BF16 || info.num_kv_heads != kHeads
+        || info.head_size != kHeadDim || info.v_head_size != kHeadDim
+        || info.block_size == 0 || (info.block_size & (info.block_size - 1)) != 0) {
+        return false;
+    }
+    for (auto stride : {info.k_src_stride, info.v_src_stride, info.k_src_head_stride, info.v_src_head_stride,
+                        info.k_cache_block_stride, info.v_cache_block_stride, info.k_cache_head_stride,
+                        info.v_cache_head_stride, info.k_cache_slot_stride, info.v_cache_slot_stride}) {
+        if (stride <= 0 || stride % kPack != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace
+
 // PIMPL struct definition
 struct Descriptor::Opaque {
     std::shared_ptr<device::moore::Handle::Internal> internal;
+    int block_shift = -1;
 };
 
 // Destructor implementation
@@ -45,10 +94,17 @@ infiniStatus_t Descriptor::create(
     auto info = PagedCachingInfo::create(k_cache_desc, v_cache_desc, k_desc, v_desc, slot_mapping_desc);
     CHECK_RESULT(info);
 
-    // Create and return the Descriptor instance.
-    *desc_ptr = new Descriptor(
-        new Opaque{reinterpret_cast<device::moore::Handle *>(handle)->internal()},
-        info.take(), 0, handle->device, handle->device_id);
+    auto layout = info.take();
+    auto *opaque = new Opaque{reinterpret_cast<device::moore::Handle *>(handle)->internal()};
+    if (canPack(layout) && k_cache_desc->ndim() == 4 && v_cache_desc->ndim() == 4
+        && k_desc->stride(2) == 1 && v_desc->stride(2) == 1
+        && k_cache_desc->stride(3) == 1 && v_cache_desc->stride(3) == 1
+        && slot_mapping_desc->stride(0) == 1
+        && opaque->internal->maxThreadsPerBlock() >= kThreads
+        && layout.num_tokens <= static_cast<size_t>(opaque->internal->gridSizeX())) {
+        opaque->block_shift = __builtin_ctzll(layout.block_size);
+    }
+    *desc_ptr = new Descriptor(opaque, layout, 0, handle->device, handle->device_id);
 
     return INFINI_STATUS_SUCCESS;
 }
@@ -156,6 +212,28 @@ infiniStatus_t Descriptor::calculate(
     void *stream_) const {
 
     musaStream_t stream = (musaStream_t)stream_;
+
+    if (_info.num_tokens == 0) {
+        return INFINI_STATUS_SUCCESS;
+    }
+
+    // Actual data pointers may change between executions of the same descriptor.
+    const auto addresses = reinterpret_cast<uintptr_t>(k) | reinterpret_cast<uintptr_t>(v)
+                         | reinterpret_cast<uintptr_t>(k_cache) | reinterpret_cast<uintptr_t>(v_cache);
+    if (_opaque->block_shift >= 0 && addresses % sizeof(uint4) == 0) {
+        const PackedStrides ks{_info.k_src_stride / kPack, _info.k_src_head_stride / kPack,
+                               _info.k_cache_block_stride / kPack, _info.k_cache_head_stride / kPack,
+                               _info.k_cache_slot_stride / kPack};
+        const PackedStrides vs{_info.v_src_stride / kPack, _info.v_src_head_stride / kPack,
+                               _info.v_cache_block_stride / kPack, _info.v_cache_head_stride / kPack,
+                               _info.v_cache_slot_stride / kPack};
+        pagedCachingBf16x8<<<_info.num_tokens, kThreads, 0, stream>>>(
+            static_cast<uint4 *>(k_cache), static_cast<uint4 *>(v_cache),
+            static_cast<const uint4 *>(k), static_cast<const uint4 *>(v),
+            static_cast<const int64_t *>(slot_mapping), ks, vs, _opaque->block_shift);
+        CHECK_MOORE(musaGetLastError());
+        return INFINI_STATUS_SUCCESS;
+    }
 
     // Dispatch logic based on the GPU's maximum threads per block.
     // This allows selecting the largest, most efficient block size the hardware supports.
