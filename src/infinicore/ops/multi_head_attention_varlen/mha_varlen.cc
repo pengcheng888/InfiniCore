@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <stdexcept>
+#include "infinicore/graph/graph.hpp"
 #include "infinicore/ops/mha_varlen.hpp"
 #include "infinicore/context/context.hpp"
 #include "../../utils.hpp"
@@ -40,8 +43,28 @@ public:
           v_(std::move(v)), cu_q_(std::move(cu_q)), cu_k_(std::move(cu_k)),
           max_q_(max_q), max_k_(max_k), scale_(scale) {}
 
+    bool is_device_graph_capture_safe() const override { return false; }
     void run() const override {
 #if defined(ENABLE_MOORE_MATE_FLASH_ATTN)
+        // The no-prefix self-attention path shares Q/K offsets. Bound CPU
+        // metadata lets MATE launch with the actual batch and maximum length.
+        const auto *offsets = graph::lookup_bound_host_int_array(cu_q_);
+        if (offsets && cu_q_->data() == cu_k_->data() && offsets->size() > 1
+            && offsets->size() <= cu_q_->numel() && offsets->front() == 0
+            && offsets->back() > 0 && size_t(offsets->back()) <= q_->size(0)) {
+            int64_t longest = 0;
+            for (size_t i = 1; i < offsets->size(); ++i) {
+                auto length = (*offsets)[i] - (*offsets)[i - 1];
+                if (length < 0) {
+                    throw std::invalid_argument("Non-monotonic MUBIN offsets");
+                }
+                longest = std::max(longest, length);
+            }
+            const auto cu = cu_q_->narrow({{0, 0, offsets->size()}});
+            mha_varlen_impl::flashattn_moore::execute_mubin(
+                out_, q_, k_, v_, cu, cu, longest, longest, scale_);
+            return;
+        }
         infinicore::op::mha_varlen_impl::flashattn_moore::execute_mubin(
             out_, q_, k_, v_, cu_q_, cu_k_, max_q_, max_k_, scale_);
 #endif
